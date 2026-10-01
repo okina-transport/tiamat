@@ -40,6 +40,8 @@ class PublicationDeliveryValidatorTest {
     private static final File NETEX_PARKING_XML_TYPE_OF_FRAME_INVALID = new File("src/test/resources/manualImports/parkingsNetex/parkings_v1.2_tof_invalid.xml");
     private static final File NETEX_PARKING_XML_TYPE_OF_FRAME_VALID = new File("src/test/resources/manualImports/parkingsNetex/parkings_v1.2_tof_valid.xml");
     private static final File NETEX_POI_TWO_VALID = new File("src/test/resources/manualImports/poiNetex/poi_two_valid.xml");
+    private static final File NETEX_PARKING_MISSING_FIELDS_IN_COMPOSITE_FRAME = new File("src/test/resources/manualImports/parkingsNetex/parkings_missing_fields_in_composite_frame.xml");
+    private static final File NETEX_PARKING_MORE_THAN_3_LEVELS_IN_SITE_FRAME = new File("src/test/resources/manualImports/parkingsNetex/parkings_more_than_3_levels_in_site_frame.xml");
     private final PublicationDeliveryUnmarshaller unmarshaller = new PublicationDeliveryUnmarshaller();
 
     @Mock
@@ -221,6 +223,36 @@ class PublicationDeliveryValidatorTest {
         // Assert
         Mockito.verify(mockPointOfInterestValidator, Mockito.times(2)).validate(any(), eq(errors));
         Mockito.verifyNoInteractions(mockParkingValidator);
+    }
+
+    @Test
+    void givenParkingsInSiteFrameInCompositeFrame_whenValidatingPublicationDelivery_thenParkingsAreAllChecked() throws IOException, JAXBException, SAXException {
+        // Arrange
+        var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_MISSING_FIELDS_IN_COMPOSITE_FRAME));
+        Errors errors = new BeanPropertyBindingResult(pd, "");
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+
+        // Act
+        tested.validate(pd, errors);
+
+        // Assert
+        Mockito.verify(mockParkingValidator, Mockito.times(3)).validate(any(), eq(errors));
+    }
+
+    @Test
+    void givenParkingInSiteFrameHasMoreThan3Levels_whenValidatingPublicationDelivery_thenProducesValidationError() throws IOException, JAXBException, SAXException {
+        // Arrange
+        var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_MORE_THAN_3_LEVELS_IN_SITE_FRAME));
+        Errors errors = new BeanPropertyBindingResult(pd, "");
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+
+        // Act
+        tested.validate(pd, errors);
+
+        // Assert
+        var expectedErrors = errors.getFieldErrors().stream().filter(e -> Objects.equals(e.getCode(), VALIDATION_MAXIMUM_PARKING_DEPTH_EXCEEDED)).toList();
+        assertEquals(1, expectedErrors.size(), "there should be one maximum parking depth validation error");
+        assertArrayEquals(new Object[]{"FR:75056:Parking:1:LOC", 3}, expectedErrors.get(0).getArguments(), "arguments should match");
     }
 
     record FieldErrorRecordTest(String field, String code, Object[] args) {

@@ -30,8 +30,8 @@ public class DeleteRessource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response deleteAllParkings() throws IllegalArgumentException {
         String username = usernameFetcher.getUserNameForAuthenticatedUser();
-        loggingService.logParkingDeleteAll(username);
         deleteService.deleteAllParkings();
+        loggingService.logParkingDeleteAll(username);
         return Response.status(200).build();
     }
 

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<PublicationDelivery xmlns="http://www.netex.org.uk/netex" version="1.0">
+    <PublicationTimestamp>2026-08-18T14:05:07Z</PublicationTimestamp>
+    <ParticipantRef>MOBIITI</ParticipantRef>
+    <dataObjects>
+        <CompositeFrame version="1.0" id="MOBIITI:CompositeFrame:1">
+            <frames>
+                <SiteFrame version="any" id="MOBIITI:SiteFrame:1">
+                    <parkings>
+                        <Parking version="any" id="FR:75056:Parking:1:LOC">
+                        </Parking>
+                        <Parking version="any" id="FR:75056:Parking:2:LOC">
+                            <ParentZoneRef ref="FR:75056:Parking:1:LOC"/>
+                        </Parking>
+                        <Parking version="any" id="FR:75056:Parking:3:LOC">
+                            <ParentZoneRef ref="FR:75056:Parking:2:LOC"/>
+                        </Parking>
+                        <Parking version="any" id="FR:75056:Parking:4:LOC">
+                            <ParentZoneRef ref="FR:75056:Parking:3:LOC"/>
+                        </Parking>
+                    </parkings>
+                </SiteFrame>
+            </frames>
+        </CompositeFrame>
+    </dataObjects>
+</PublicationDelivery>

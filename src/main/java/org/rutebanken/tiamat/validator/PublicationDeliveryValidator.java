@@ -74,6 +74,7 @@ public class PublicationDeliveryValidator implements Validator {
             validateGeneralFrame(generalFrame, errors);
         } else if (frame instanceof SiteFrame siteFrame) {
             validatePointsOfInterest(siteFrame, errors);
+            validateSiteFrameParkings(siteFrame, errors);
         }
     }
 
@@ -88,20 +89,14 @@ public class PublicationDeliveryValidator implements Validator {
         // the nested paths must be popped before leaving the frame: otherwise the paths of the following frames
         // (ex: the site frame of points of interest) are wrong and the validation fails with NotReadablePropertyException
         errors.pushNestedPath("members");
-        Set<String> parkingTopLevelIds = new HashSet<>();
-        Map<String, List<String>> parentToChildrenParking = new HashMap<>();
+        var parkings = new ArrayList<Parking>();
         for (int j = 0; j < generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().size(); j++) {
             var entity =
                     generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().get(j);
             errors.pushNestedPath(String.format("generalFrameMemberOrDataManagedObjectOrEntity_Entity[%d]" +
                     ".value", j));
             if (entity.getValue() instanceof Parking parking) {
-                if (parking.getParentZoneRef() != null) {
-                    parentToChildrenParking.computeIfAbsent(parking.getParentZoneRef().getRef(), k -> new ArrayList<>()).add(parking.getId());
-                } else {
-                    // parking has no ParentZoneRef, it may be top level of a multilevel parking
-                    parkingTopLevelIds.add(parking.getId());
-                }
+                parkings.add(parking);
                 parkingValidator.validate(parking, errors);
             } else if (entity.getValue() instanceof GeneralOrganisation || entity.getValue() instanceof Organisation) {
                 rejectIfEmptyOrWhitespace(errors, "companyNumber", VALIDATION_COMPANY_NUMBER_REQUIRED,
@@ -118,13 +113,46 @@ public class PublicationDeliveryValidator implements Validator {
                 break;
             }
         }
+        validateParkingDepth(parkings, errors);
+        errors.popNestedPath(); // members
+    }
+
+    private void validateSiteFrameParkings(@NotNull SiteFrame siteFrame, @NotNull Errors errors) {
+        if (siteFrame.getParkings() == null || CollectionUtils.isEmpty(siteFrame.getParkings().getParking())) {
+            return;
+        }
+        errors.pushNestedPath("parkings");
+        var parkings = siteFrame.getParkings().getParking();
+        for (int j = 0; j < parkings.size(); j++) {
+            errors.pushNestedPath(String.format("parking[%d]", j));
+            parkingValidator.validate(parkings.get(j), errors);
+            errors.popNestedPath(); // parking[%d]
+            if (ImportErrorLimit.isExceeded(errors.getErrorCount())) {
+                // too many errors: the other parkings are not checked
+                break;
+            }
+        }
+        validateParkingDepth(parkings, errors);
+        errors.popNestedPath(); // parkings
+    }
+
+    private void validateParkingDepth(@NotNull List<Parking> parkings, @NotNull Errors errors) {
+        Set<String> parkingTopLevelIds = new HashSet<>();
+        Map<String, List<String>> parentToChildrenParking = new HashMap<>();
+        for (Parking parking : parkings) {
+            if (parking.getParentZoneRef() != null) {
+                parentToChildrenParking.computeIfAbsent(parking.getParentZoneRef().getRef(), k -> new ArrayList<>()).add(parking.getId());
+            } else {
+                // parking has no ParentZoneRef, it may be top level of a multilevel parking
+                parkingTopLevelIds.add(parking.getId());
+            }
+        }
         for (String parkingTopLevelId : parkingTopLevelIds) {
             // initial depth is 1
             if (getParkingDepth(parkingTopLevelId, parentToChildrenParking, 1) > MAXIMUM_PARKING_DEPTH) {
                 errors.rejectValue("", VALIDATION_MAXIMUM_PARKING_DEPTH_EXCEEDED, new Object[]{parkingTopLevelId, MAXIMUM_PARKING_DEPTH}, null);
             }
         }
-        errors.popNestedPath(); // members
     }
 
     private void validatePointsOfInterest(@NotNull SiteFrame siteFrame, @NotNull Errors errors) {

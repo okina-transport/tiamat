@@ -1,10 +1,10 @@
 package org.rutebanken.tiamat.validator;
 
-import jakarta.xml.bind.JAXBElement;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.rutebanken.netex.model.*;
+import org.rutebanken.tiamat.general.ImportErrorLimit;
 import org.rutebanken.tiamat.netex.NetexConstants;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.Errors;
@@ -41,76 +41,99 @@ public class PublicationDeliveryValidator implements Validator {
             var frame = publicationDelivery.getDataObjects().getCompositeFrameOrCommonFrame().get(i);
             errors.pushNestedPath(String.format("compositeFrameOrCommonFrame[%d].value", i));
             if (frame.getValue() instanceof CompositeFrame compositeFrame) {
-                if ( compositeFrame.getFrames() != null && !compositeFrame.getFrames().getCommonFrame().isEmpty() ) {
-                    errors.pushNestedPath("frames");
-                    for (int j = 0; j < compositeFrame.getFrames().getCommonFrame().size(); j++) {
-                        var insideFrame = compositeFrame.getFrames().getCommonFrame().get(j);
-
-                        errors.pushNestedPath(String.format("commonFrame[%d].value", j));
-                        validateCommonFrame(insideFrame, errors);
-                        errors.popNestedPath(); // commonFrame[%d].value
-                    }
-                    errors.popNestedPath(); // frames
-                }
-            }else{
-                validateCommonFrame(frame, errors);
+                validateCompositeFrame(compositeFrame, errors);
+            } else {
+                validateFrame(frame.getValue(), errors);
             }
-            errors.popNestedPath(); // compositeFrameOrCommonFrame[i].value
+            errors.popNestedPath();
+            if (ImportErrorLimit.isExceeded(errors.getErrorCount())) {
+                break;
+            }
         }
-        errors.popNestedPath(); // dataObjects
+        errors.popNestedPath();
     }
 
-    private void validateCommonFrame(@NotNull JAXBElement frame, @NotNull Errors errors) {
-        if (frame.getValue() instanceof GeneralFrame generalFrame) {
-            if (generalFrame.getMembers() == null || CollectionUtils.isEmpty(generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity())) {
-                return;
-            }
-            errors.pushNestedPath("members");
-            if (generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().stream().noneMatch(e -> e.getValue() instanceof Parking)) {
-                errors.popNestedPath(); // members
-                return;
-            }
-            if (generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().stream().noneMatch(e -> e.getValue() instanceof TypeOfFrame)) {
-                errors.rejectValue("", VALIDATION_TOF_REQUIRED, new Object[]{generalFrame.getId()}, null);
-            }
-
-            var parkings = new ArrayList<Parking>();
-            for (int j = 0; j < generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().size(); j++) {
-                var entity = generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().get(j);
-                errors.pushNestedPath(String.format("generalFrameMemberOrDataManagedObjectOrEntity_Entity[%d].value", j));
-                if (entity.getValue() instanceof Parking parking) {
-                    parkings.add(parking);
-                    parkingValidator.validate(parking, errors);
-                } else if (entity.getValue() instanceof GeneralOrganisation || entity.getValue() instanceof Organisation) {
-                    rejectIfEmptyOrWhitespace(errors, "companyNumber", VALIDATION_COMPANY_NUMBER_REQUIRED,
-                            new Object[]{entity.getValue().getId()});
-                } else if (entity.getValue() instanceof SiteComponent_VersionStructure siteComponent) {
-                    rejectIfEmptyOrWhitespace(errors, "siteRef.ref", VALIDATION_SITE_REF_REQUIRED,
-                            new Object[]{siteComponent.getSiteRef()});
-                } else if (entity.getValue() instanceof TypeOfFrame tof) {
-                    validateTypeOfFrame(tof, errors);
-                }
-                errors.popNestedPath(); // generalFrameMemberOrDataManagedObjectOrEntity_Entity[%d].value
-            }
-
-            validateParkingDepth(parkings, errors);
-            errors.popNestedPath(); // members
-        } else if (frame.getValue() instanceof SiteFrame siteFrame) {
-            validatePointsOfInterest(siteFrame, errors);
-
-            errors.pushNestedPath("parkings");
-            if ( siteFrame.getParkings() != null && !siteFrame.getParkings().getParking().isEmpty() ) {
-                for (int j = 0; j < siteFrame.getParkings().getParking().size(); j++) {
-                    var parking = siteFrame.getParkings().getParking().get(j);
-
-                    errors.pushNestedPath(String.format("parking[%d]", j));
-                    parkingValidator.validate(parking, errors);
-                    errors.popNestedPath(); // parking[%d]
-                }
-                validateParkingDepth(siteFrame.getParkings().getParking(), errors);
-            }
-            errors.popNestedPath(); // parkings
+    private void validateCompositeFrame(@NotNull CompositeFrame compositeFrame, @NotNull Errors errors) {
+        if (compositeFrame.getFrames() == null) {
+            return;
         }
+        errors.pushNestedPath("frames");
+        for (int i = 0; i < compositeFrame.getFrames().getCommonFrame().size(); i++) {
+            errors.pushNestedPath(String.format("commonFrame[%d].value", i));
+            validateFrame(compositeFrame.getFrames().getCommonFrame().get(i).getValue(), errors);
+            errors.popNestedPath();
+            if (ImportErrorLimit.isExceeded(errors.getErrorCount())) {
+                break;
+            }
+        }
+        errors.popNestedPath();
+    }
+
+    private void validateFrame(Common_VersionFrameStructure frame, @NotNull Errors errors) {
+        if (frame instanceof GeneralFrame generalFrame) {
+            validateGeneralFrame(generalFrame, errors);
+        } else if (frame instanceof SiteFrame siteFrame) {
+            validatePointsOfInterest(siteFrame, errors);
+            validateSiteFrameParkings(siteFrame, errors);
+        }
+    }
+
+    private void validateGeneralFrame(@NotNull GeneralFrame generalFrame, @NotNull Errors errors) {
+        if (generalFrame.getMembers() == null || CollectionUtils.isEmpty(generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity())) {
+            return;
+        }
+        if (generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().stream().noneMatch(e -> e.getValue() instanceof Parking)) {
+            return;
+        }
+        validateTypeOfFrameRef(generalFrame, errors);
+        // the nested paths must be popped before leaving the frame: otherwise the paths of the following frames
+        // (ex: the site frame of points of interest) are wrong and the validation fails with NotReadablePropertyException
+        errors.pushNestedPath("members");
+        var parkings = new ArrayList<Parking>();
+        for (int j = 0; j < generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().size(); j++) {
+            var entity =
+                    generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().get(j);
+            errors.pushNestedPath(String.format("generalFrameMemberOrDataManagedObjectOrEntity_Entity[%d]" +
+                    ".value", j));
+            if (entity.getValue() instanceof Parking parking) {
+                parkings.add(parking);
+                parkingValidator.validate(parking, errors);
+            } else if (entity.getValue() instanceof GeneralOrganisation || entity.getValue() instanceof Organisation) {
+                rejectIfEmptyOrWhitespace(errors, "companyNumber", VALIDATION_COMPANY_NUMBER_REQUIRED,
+                        new Object[]{entity.getValue().getId()});
+            } else if (entity.getValue() instanceof SiteComponent_VersionStructure siteComponent) {
+                rejectIfEmptyOrWhitespace(errors, "siteRef.ref", VALIDATION_SITE_REF_REQUIRED,
+                        new Object[]{siteComponent.getSiteRef()});
+            } else if (entity.getValue() instanceof TypeOfFrame tof) {
+                validateTypeOfFrame(tof, errors);
+            }
+            errors.popNestedPath();
+            if (ImportErrorLimit.isExceeded(errors.getErrorCount())) {
+                // too many errors: the other entities are not checked
+                break;
+            }
+        }
+        validateParkingDepth(parkings, errors);
+        errors.popNestedPath(); // members
+    }
+
+    private void validateSiteFrameParkings(@NotNull SiteFrame siteFrame, @NotNull Errors errors) {
+        if (siteFrame.getParkings() == null || CollectionUtils.isEmpty(siteFrame.getParkings().getParking())) {
+            return;
+        }
+        errors.pushNestedPath("parkings");
+        var parkings = siteFrame.getParkings().getParking();
+        for (int j = 0; j < parkings.size(); j++) {
+            errors.pushNestedPath(String.format("parking[%d]", j));
+            parkingValidator.validate(parkings.get(j), errors);
+            errors.popNestedPath(); // parking[%d]
+            if (ImportErrorLimit.isExceeded(errors.getErrorCount())) {
+                // too many errors: the other parkings are not checked
+                break;
+            }
+        }
+        validateParkingDepth(parkings, errors);
+        errors.popNestedPath(); // parkings
     }
 
     private void validateParkingDepth(@NotNull List<Parking> parkings, @NotNull Errors errors) {
@@ -132,7 +155,6 @@ public class PublicationDeliveryValidator implements Validator {
         }
     }
 
-
     private void validatePointsOfInterest(@NotNull SiteFrame siteFrame, @NotNull Errors errors) {
         if (siteFrame.getPointsOfInterest() == null || CollectionUtils.isEmpty(siteFrame.getPointsOfInterest().getPointOfInterest())) {
             return;
@@ -143,6 +165,10 @@ public class PublicationDeliveryValidator implements Validator {
             errors.pushNestedPath(String.format("pointOfInterest[%d]", i));
             pointOfInterestValidator.validate(pointsOfInterest.get(i), errors);
             errors.popNestedPath();
+            if (ImportErrorLimit.isExceeded(errors.getErrorCount())) {
+                // too many errors: the other points of interest are not checked
+                break;
+            }
         }
         errors.popNestedPath();
     }
@@ -164,6 +190,19 @@ public class PublicationDeliveryValidator implements Validator {
             depth = Math.max(depth, getParkingDepth(childParkingId, parentToChildrenParking, depth + 1));
         }
         return depth;
+    }
+
+    private void validateTypeOfFrameRef(@NotNull GeneralFrame generalFrame, @NotNull Errors errors) {
+        String tofRef = generalFrame.getTypeOfFrameRef() != null ? generalFrame.getTypeOfFrameRef().getRef() : null;
+        if (StringUtils.isNotBlank(tofRef)) {
+            if (!StringUtils.equals(NetexConstants.NETEX_PARKING_TOF_ID, tofRef)) {
+                errors.rejectValue("typeOfFrameRef.ref", VALIDATION_TOF_REF_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_ID, generalFrame.getId(), tofRef}, null);
+            }
+            return;
+        }
+        if (generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().stream().noneMatch(e -> e.getValue() instanceof TypeOfFrame)) {
+            errors.rejectValue("typeOfFrameRef", VALIDATION_TOF_REQUIRED, new Object[]{generalFrame.getId()}, null);
+        }
     }
 
     private void validateTypeOfFrame(@NotNull TypeOfFrame tof, @NotNull Errors errors) {

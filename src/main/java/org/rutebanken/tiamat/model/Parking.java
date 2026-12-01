@@ -17,9 +17,8 @@ package org.rutebanken.tiamat.model;
 
 import com.google.common.base.MoreObjects;
 import jakarta.persistence.*;
-import org.hibernate.annotations.CacheConcurrencyStrategy;
-import org.hibernate.annotations.LazyCollection;
-import org.hibernate.annotations.LazyCollectionOption;
+import jakarta.persistence.CascadeType;
+import org.hibernate.annotations.*;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -37,6 +36,22 @@ import java.util.Set;
 public class Parking
         extends Site_VersionStructure {
 
+    /**
+     * Size of the parking.address database column
+     */
+    public static final int ADDRESS_MAX_LENGTH = 1000;
+
+    /**
+     * @return the address cut to {@link #ADDRESS_MAX_LENGTH} characters, on a code point boundary (never in the middle
+     * of a surrogate pair); the address itself when it is not too long or null
+     */
+    public static String truncateAddress(String address) {
+        if (address == null || address.codePointCount(0, address.length()) <= ADDRESS_MAX_LENGTH) {
+            return address;
+        }
+        return address.substring(0, address.offsetByCodePoints(0, ADDRESS_MAX_LENGTH));
+    }
+
     @Transient
     protected String publicCode;
     @Transient
@@ -45,7 +60,8 @@ public class Parking
     protected String defaultCurrency;
     @Transient
     protected List<String> currenciesAccepted;
-    @Transient
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     protected List<String> cardsAccepted;
     @Transient
     protected PaymentByMobileStructure paymentByMobile;
@@ -90,11 +106,15 @@ public class Parking
     protected boolean realTimeOccupancyAvailable = false;
     protected ParkingReservationEnumeration parkingReservation;
     protected String bookingUrl;
+
+    @Column(name = "url")
+    protected String url;
     protected boolean freeParkingOutOfHours = false;
     protected String insee;
     protected String siret;
     protected String typeOfParkingRef;
     protected String operator;
+    @Column(length = ADDRESS_MAX_LENGTH)
     protected String address;
 
     @Transient
@@ -138,6 +158,16 @@ public class Parking
     @JoinColumn(name = "parking_id")
     protected List<ParkingEntrance> vehicleEntrances = new ArrayList<>();
 
+
+    @Override
+    public String getUrl() {
+        return url;
+    }
+
+    @Override
+    public void setUrl(String url) {
+        this.url = url;
+    }
 
     public List<TypeOfPaymentMethod> getTypeOfPaymentMethods() {
         return typeOfPaymentMethods;
@@ -336,6 +366,10 @@ public class Parking
             cardsAccepted = new ArrayList<>();
         }
         return this.cardsAccepted;
+    }
+
+    public void setCardsAccepted(List<String> value) {
+        this.cardsAccepted = value == null ? new ArrayList<>() : new ArrayList<>(value);
     }
 
     public ParkingReservationEnumeration getParkingReservation() {

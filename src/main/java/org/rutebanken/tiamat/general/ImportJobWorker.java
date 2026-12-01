@@ -32,7 +32,6 @@ import org.rutebanken.tiamat.repository.JobRepository;
 import org.rutebanken.tiamat.rest.dto.DtoBikeParking;
 import org.rutebanken.tiamat.rest.dto.DtoParking;
 import org.rutebanken.tiamat.rest.dto.DtoPointOfInterest;
-import org.rutebanken.tiamat.rest.exception.TiamatBusinessException;
 import org.rutebanken.tiamat.rest.netex.publicationdelivery.PublicationDeliveryUnmarshaller;
 import org.rutebanken.tiamat.service.batch.MissingInseeCodeService;
 import org.rutebanken.tiamat.service.parking.ParkingsImportedService;
@@ -43,15 +42,14 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.BindException;
 import org.xml.sax.SAXException;
+import org.xml.sax.SAXParseException;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 public class ImportJobWorker implements Runnable {
@@ -79,6 +77,7 @@ public class ImportJobWorker implements Runnable {
     private boolean keepStopGeolocalisation;
     private boolean updateStopAccessibility;
     private GbfsParkingImportParams gbfsParkingImportParams;
+    private NetexLineLocator netexLineLocator;
 
     protected ImportJobWorker(Job job, JobRepository jobRepository,
                               PublicationDeliveryUnmarshaller publicationDeliveryUnmarshaller, PointOfInterestCSVHelper poiHelper, NetexImporter netexImporter, ParkingsImportedService parkingsImportedService, MissingInseeCodeService missingInseeCodeService, GbfsParkingImporter gbfsParkingImporter, Messages messages) {
@@ -99,7 +98,7 @@ public class ImportJobWorker implements Runnable {
         if (authentication != null) {
             SecurityContextHolder.getContext().setAuthentication(authentication);
         }
-
+        ImportWarnings.start();
 
         try {
             switch (job.getType()) {
@@ -146,16 +145,57 @@ public class ImportJobWorker implements Runnable {
                         .map(oe -> messages.get(oe.getCode(), oe.getArguments()))
                         .collect(Collectors.joining(System.lineSeparator()));
                 if (job.getType() == JobType.NETEX_PARKING || job.getType() == JobType.NETEX_POI) {
-                    job.setErrors(NetexValidationErrorClassifier.classify(bindException));
+                    job.setErrors(NetexValidationErrorClassifier.toJobErrors(bindException, netexLineLocator));
                 }
             } else {
                 exceptionMessage = e.getMessage();
             }
             if (e instanceof AnalyzeImportException analyzeImportException) {
-                Set<AnalyzeImportErrorType> errorTypes = analyzeImportException.getErrors().stream()
-                        .map(AnalyzeImportError::getType)
-                        .collect(Collectors.toCollection(LinkedHashSet::new));
-                job.setErrors(errorTypes);
+                job.setErrors(analyzeImportException.getErrors().stream()
+                        .map(ImportJobWorker::toJobError)
+                        .distinct()
+                        .collect(Collectors.toList()));
+            }
+            if (e instanceof InvalidXmlException invalidXmlException) {
+                job.setErrors(List.of(invalidXmlException.toJobError()));
+            }
+            if (e instanceof FieldTooLongException fieldTooLongException) {
+                job.setErrors(fieldTooLongException.toJobErrors(netexLineLocator));
+            }
+            if (e instanceof GbfsHttpErrorException gbfsHttpErrorException) {
+                job.setErrors(List.of(gbfsHttpErrorException.toJobError()));
+            }
+            if (e instanceof UnsupportedGbfsVersionException unsupportedGbfsVersionException) {
+                job.setErrors(List.of(unsupportedGbfsVersionException.toJobError()));
+            }
+            if (e instanceof MissingGbfsFeedException missingGbfsFeedException) {
+                job.setErrors(missingGbfsFeedException.toJobErrors());
+            }
+            if (e instanceof GbfsInvalidEncodingException gbfsInvalidEncodingException) {
+                job.setErrors(List.of(gbfsInvalidEncodingException.toJobError()));
+            }
+            if (e instanceof GbfsInvalidJsonException gbfsInvalidJsonException) {
+                job.setErrors(List.of(gbfsInvalidJsonException.toJobError()));
+            }
+            if (e instanceof GbfsFieldErrorException gbfsFieldErrorException) {
+                job.setErrors(gbfsFieldErrorException.toJobErrors());
+            }
+            if (e instanceof GbfsFieldTooLongException gbfsFieldTooLongException) {
+                job.setErrors(gbfsFieldTooLongException.toJobErrors());
+            }
+            if (e instanceof GbfsNoStationException gbfsNoStationException) {
+                job.setErrors(List.of(gbfsNoStationException.toJobError()));
+            }
+            if (e instanceof InvalidTemplateException invalidTemplateException) {
+                job.setErrors(List.of(invalidTemplateException.toJobError(job.getFileName())));
+            }
+            if (e instanceof DuplicatedIdentifierException duplicatedIdentifierException) {
+                job.setErrors(duplicatedIdentifierException.toJobErrors());
+            }
+            if (job.getErrors() == null || job.getErrors().isEmpty()) {
+                // exception not classified: the user is told that an unexpected error occurred, its detail is in the
+                // message of the job and in the logs
+                job.setErrors(List.of(JobError.error(AnalyzeImportErrorType.UNEXPECTED)));
             }
             String message = "Error executing import job " + job.getId() + ". " + e.getClass().getSimpleName() + " - " + exceptionMessage;
             logger.error("{}.\nImport job was {}", message, job, e);
@@ -165,51 +205,215 @@ public class ImportJobWorker implements Runnable {
                 Thread.currentThread().interrupt();
             }
         } finally {
+            addWarnings(ImportWarnings.stop());
+            job.setErrors(ImportErrorLimit.cap(job.getErrors()));
             jobRepository.save(job);
+            closeInputStream();
+        }
+    }
+
+    /**
+     * Warnings (ex: truncated values) are reported after the errors, whatever the status of the job
+     */
+    private void addWarnings(List<JobError> warnings) {
+        if (warnings.isEmpty()) {
+            return;
+        }
+        List<JobError> errorsAndWarnings = new ArrayList<>();
+        if (job.getErrors() != null) {
+            errorsAndWarnings.addAll(job.getErrors());
+        }
+        errorsAndWarnings.addAll(warnings);
+        job.setErrors(errorsAndWarnings);
+    }
+
+    private void closeInputStream() {
+        if (inputStream == null) {
+            return;
+        }
+        try {
+            inputStream.close();
+        } catch (IOException e) {
+            logger.warn("Could not close input stream of import job {}", job.getId(), e);
         }
     }
 
     private void launchCSVRentalBikeParkingImport() throws IOException {
         List<DtoBikeParking> dtoParkingCSV = BikesCSVHelper.parseDocument(inputStream);
-        BikesCSVHelper.checkDuplicatedBikeParkings(dtoParkingCSV);
+        BikesCSVHelper.checkDuplicatedBikeParkings(dtoParkingCSV, job.getFileName());
         List<Parking> parkings = BikesCSVHelper.mapFromDtoToEntityParking(dtoParkingCSV, true);
         parkingsImportedService.createOrUpdateParkings(parkings);
     }
 
     private void launchCSVBikeParkingImport() throws IOException {
         List<DtoBikeParking> dtoBikeParkingsCSV = BikesCSVHelper.parseDocument(inputStream);
-        BikesCSVHelper.checkDuplicatedBikeParkings(dtoBikeParkingsCSV);
+        BikesCSVHelper.checkDuplicatedBikeParkings(dtoBikeParkingsCSV, job.getFileName());
         List<Parking> bikeParkings = BikesCSVHelper.mapFromDtoToEntityParking(dtoBikeParkingsCSV, false);
         parkingsImportedService.createOrUpdateParkings(bikeParkings);
+    }
+
+    /**
+     * Invalid number, coordinate, date and enum errors, as well as missing data detected on a CSV row,
+     * are reported one by one with their details. The other errors are only reported once, without params.
+     */
+    private static JobError toJobError(AnalyzeImportError error) {
+        if (error.getType() == AnalyzeImportErrorType.INVALID_FORMAT_ENUM) {
+            return JobError.error(error.getType())
+                    .withParam("field", error.getField())
+                    .withParam("allowedValues", String.join(", ", error.getAllowedValues()))
+                    .withParam("line", String.valueOf(error.getLine()))
+                    .withParam("errorValue", error.getErrorValue());
+        }
+        if (error.getType() == AnalyzeImportErrorType.INVALID_FORMAT_NUMBER
+                || error.getType() == AnalyzeImportErrorType.INVALID_FORMAT_COORDINATE
+                || error.getType() == AnalyzeImportErrorType.INVALID_FORMAT_DATE) {
+            return JobError.error(error.getType())
+                    .withParam("field", error.getField())
+                    .withParam("line", String.valueOf(error.getLine()))
+                    .withParam("errorValue", error.getErrorValue());
+        }
+        if (error.getType() == AnalyzeImportErrorType.TEMPLATE && error.getField() != null) {
+            JobError jobError = JobError.error(error.getType())
+                    .withParam("field", error.getField())
+                    .withParam("errorValue", error.getErrorValue());
+            return error.getLine() != null ? jobError.withParam("line", String.valueOf(error.getLine())) : jobError;
+        }
+        if (error.getType() == AnalyzeImportErrorType.MISSING_DATA && error.getField() != null && error.getLine() != null) {
+            return JobError.error(error.getType())
+                    .withParam("field", error.getField())
+                    .withParam("line", String.valueOf(error.getLine()));
+        }
+        return JobError.error(error.getType());
     }
 
     private void launchCSVParkingImport() throws IOException {
         ParkingLayoutEnumeration parkingLayoutEnumeration = ParkingLayoutEnumeration.fromValue(parkingLayoutParam);
         ParkingTypeEnumeration parkingTypeEnumeration = ParkingTypeEnumeration.fromValue(parkingTypeParam);
         List<DtoParking> dtoParkingCSV = ParkingsCSVHelper.parseDocument(inputStream);
-        ParkingsCSVHelper.checkDuplicatedParkings(dtoParkingCSV);
+        ParkingsCSVHelper.checkDuplicatedParkings(dtoParkingCSV, job.getFileName());
         List<Parking> parkings = ParkingsCSVHelper.mapFromDtoToEntity(dtoParkingCSV, parkingLayoutEnumeration, parkingTypeEnumeration, parkAndRideDetection);
         parkingsImportedService.createOrUpdateParkings(parkings);
     }
 
-    private void launchGbfsParkingImport() throws TiamatBusinessException {
+    private void launchGbfsParkingImport() {
         gbfsParkingImporter.importProcess(gbfsParkingImportParams);
     }
 
     private void launchNetexParkingImport() throws IOException, BindException {
         PublicationDeliveryStructure incomingPublicationDelivery = unmarshalNetex();
-        netexImporter.importProcess(incomingPublicationDelivery, new ImportParams(), false);
+        if (!containsParking(incomingPublicationDelivery)) {
+            checkNoParkingInSiteFrame(incomingPublicationDelivery);
+            throw new AnalyzeImportException(AnalyzeImportErrorType.NO_DATA_ROWS, "The NeTEx file does not contain any parking");
+        }
+        int importedParkings = netexImporter.importProcess(incomingPublicationDelivery, new ImportParams(), false);
+        if (importedParkings == 0) {
+            throw new AnalyzeImportException(AnalyzeImportErrorType.NO_DATA_IMPORTED, "No parking of the NeTEx file has been imported");
+        }
     }
 
+    private void checkNoParkingInSiteFrame(PublicationDeliveryStructure publicationDelivery) {
+        NetexUtils.getFrames(SiteFrame.class, publicationDelivery).stream()
+                .filter(siteFrame -> siteFrame.getParkings() != null && !siteFrame.getParkings().getParking().isEmpty())
+                .findFirst()
+                .ifPresent(siteFrame -> {
+                    Integer line = netexLineLocator != null ? netexLineLocator.findIdLine(siteFrame.getId()) : null;
+                    throw new AnalyzeImportException(List.of(new AnalyzeImportError(AnalyzeImportErrorType.TEMPLATE,
+                            "Parkings must be members of a GeneralFrame of type NETEX_PARKING, not of the SiteFrame '" + siteFrame.getId() + "'",
+                            line, "SiteFrame", siteFrame.getId())));
+                });
+    }
+
+    /**
+     * Two objects of the file must not share the same id: the whole file is rejected, before any import.
+     */
+    private void checkDuplicatedNetexIds() {
+        List<DuplicatedIdentifierException.Duplicate> duplicates = netexLineLocator.findDuplicatedIds();
+        if (!duplicates.isEmpty()) {
+            String duplicatesMsg = duplicates.stream()
+                    .map(duplicate -> duplicate.id() + " (line " + duplicate.line() + ")")
+                    .collect(Collectors.joining(", "));
+            throw new DuplicatedIdentifierException("There are objects sharing the same id in your NeTEx file. Duplicates: " + duplicatesMsg,
+                    job.getFileName(), "id", duplicates);
+        }
+    }
+
+    /**
+     * Points of interest are only imported from the first site frame: at the top level of the file, otherwise in a
+     * composite frame (see {@link org.rutebanken.tiamat.netex.mapping.PublicationDeliveryHelper#findSiteFrame})
+     */
+    private static boolean containsPointOfInterest(PublicationDeliveryStructure publicationDelivery) {
+        if (publicationDelivery.getDataObjects() == null) {
+            return false;
+        }
+        List<Common_VersionFrameStructure> frames = publicationDelivery.getDataObjects().getCompositeFrameOrCommonFrame().stream()
+                .map(JAXBElement::getValue)
+                .collect(Collectors.toList());
+        SiteFrame siteFrame = frames.stream()
+                .filter(SiteFrame.class::isInstance)
+                .map(SiteFrame.class::cast)
+                .findFirst()
+                .orElseGet(() -> frames.stream()
+                        .filter(CompositeFrame.class::isInstance)
+                        .map(CompositeFrame.class::cast)
+                        .filter(compositeFrame -> compositeFrame.getFrames() != null)
+                        .flatMap(compositeFrame -> compositeFrame.getFrames().getCommonFrame().stream())
+                        .map(JAXBElement::getValue)
+                        .filter(SiteFrame.class::isInstance)
+                        .map(SiteFrame.class::cast)
+                        .findFirst()
+                        .orElse(null));
+        return siteFrame != null
+                && siteFrame.getPointsOfInterest() != null
+                && !siteFrame.getPointsOfInterest().getPointOfInterest().isEmpty();
+    }
+
+    /**
+     * Parkings are only imported from the members of the general frames, at the top level of the file or in a
+     * composite frame (see {@link NetexImporter}).
+     */
+    private static boolean containsParking(PublicationDeliveryStructure publicationDelivery) {
+        return NetexUtils.getFrames(GeneralFrame.class, publicationDelivery).stream()
+                .filter(generalFrame -> generalFrame.getMembers() != null)
+                .flatMap(generalFrame -> generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().stream())
+                .anyMatch(member -> member.getValue() instanceof org.rutebanken.netex.model.Parking);
+    }
+
+    /**
+     * Checks the encoding and the duplicated ids of the file, then unmarshals it.
+     * Duplicated ids are checked before unmarshalling: the NeTEx XSD already rejects an id used twice with the
+     * same version, but only with a generic schema error.
+     */
     private PublicationDeliveryStructure unmarshalNetex() throws IOException {
         byte[] netexBytes = NetexXmlHelper.readAllBytes(inputStream);
-        Utf8Helper.decodeStrictUtf8(netexBytes, "NeTEx");
+        netexLineLocator = new NetexLineLocator(Utf8Helper.decodeStrictUtf8(netexBytes, "NeTEx"));
+        checkDuplicatedNetexIds();
 
         try {
             return publicationDeliveryUnmarshaller.unmarshal(new ByteArrayInputStream(netexBytes));
         } catch (JAXBException | SAXException e) {
+            SAXParseException parseException = findSaxParseException(e);
+            if (parseException != null) {
+                throw InvalidXmlException.from(parseException);
+            }
             throw new AnalyzeImportException(AnalyzeImportErrorType.TEMPLATE, "Le fichier NeTEx est invalide ou mal formé : " + e.getMessage());
         }
+    }
+
+    /**
+     * JAXB wraps the parser error (well-formedness or XSD violation) in its linked exception.
+     */
+    private static SAXParseException findSaxParseException(Throwable throwable) {
+        Throwable current = throwable;
+        while (current != null) {
+            if (current instanceof SAXParseException saxParseException) {
+                return saxParseException;
+            }
+            Throwable next = current instanceof JAXBException jaxbException && jaxbException.getLinkedException() != null
+                    ? jaxbException.getLinkedException()
+                    : current.getCause();
+            current = next == current ? null : next;
+        }
+        return null;
     }
 
     private void launchNetexStopPlaceImport() throws JAXBException, IOException, SAXException, BindException {
@@ -314,6 +518,9 @@ public class ImportJobWorker implements Runnable {
 
     private void launchNetexPoiImport() throws IOException, BindException {
         PublicationDeliveryStructure incomingPublicationDelivery = unmarshalNetex();
+        if (!containsPointOfInterest(incomingPublicationDelivery)) {
+            throw new AnalyzeImportException(AnalyzeImportErrorType.NO_DATA_ROWS, "The NeTEx file does not contain any point of interest");
+        }
 
         poiHelper.clearClassificationCache();
         netexImporter.importProcess(incomingPublicationDelivery, new ImportParams(), false);
@@ -322,7 +529,7 @@ public class ImportJobWorker implements Runnable {
     private void launchCSVPoiImport() throws IOException {
         poiHelper.clearClassificationCache();
         List<DtoPointOfInterest> dtoPointOfInterest = poiHelper.parseDocument(inputStream);
-        PointOfInterestCSVHelper.checkDuplicatedPois(dtoPointOfInterest);
+        PointOfInterestCSVHelper.checkDuplicatedPois(dtoPointOfInterest, job.getFileName());
         List<DtoPointOfInterest> poiWithClassification = poiHelper.filterPoisWithClassificationOrShop(dtoPointOfInterest, job);
         poiHelper.persistPointsOfInterest(poiWithClassification);
     }

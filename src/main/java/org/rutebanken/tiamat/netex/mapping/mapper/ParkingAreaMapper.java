@@ -15,14 +15,15 @@
 
 package org.rutebanken.tiamat.netex.mapping.mapper;
 
+import jakarta.xml.bind.JAXBElement;
 import ma.glasnost.orika.CustomMapper;
 import ma.glasnost.orika.MappingContext;
 import org.apache.commons.lang3.StringUtils;
 import org.rutebanken.netex.model.*;
 import org.rutebanken.tiamat.model.ParkingArea;
 import org.rutebanken.tiamat.model.SpecificParkingAreaUsageEnumeration;
+import org.rutebanken.tiamat.netex.NetexUtils;
 
-import jakarta.xml.bind.JAXBElement;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
@@ -68,11 +69,17 @@ public class ParkingAreaMapper extends CustomMapper<org.rutebanken.netex.model.P
     public void mapBtoA(ParkingArea tiamatParkingArea, org.rutebanken.netex.model.ParkingArea netexParkingArea, MappingContext context) {
         super.mapBtoA(tiamatParkingArea, netexParkingArea, context);
 
+        if (NetexUtils.isEmptyPlaceEquipments(netexParkingArea.getPlaceEquipments())) {
+            netexParkingArea.setPlaceEquipments(null);
+        }
+
         // NETEX Parking profile FRANCE v1.2 requires ":LOC" suffix
         netexParkingArea.setId(StringUtils.appendIfMissing(tiamatParkingArea.getNetexId(), ":LOC"));
 
         netexParkingArea.setPublicUse(tiamatParkingArea.getPublicUse() != null ? PublicUseEnumeration.fromValue(tiamatParkingArea.getPublicUse().value()) : PublicUseEnumeration.ALL);
-        netexParkingArea.withRest(netexObjectFactory.createParkingArea_VersionStructureTotalCapacity(tiamatParkingArea.getTotalCapacity()));
+        if (tiamatParkingArea.getTotalCapacity() != null) {
+            netexParkingArea.withRest(netexObjectFactory.createParkingArea_VersionStructureTotalCapacity(tiamatParkingArea.getTotalCapacity()));
+        }
 
         if (tiamatParkingArea.getBays() != null && !tiamatParkingArea.getBays().isEmpty()) {
             ParkingBays_RelStructure parkingBaysRelStructure = new ParkingBays_RelStructure();

@@ -31,8 +31,6 @@ import org.rutebanken.tiamat.netex.NetexUtils;
 import java.math.BigInteger;
 import java.time.LocalTime;
 import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.rutebanken.tiamat.netex.id.NetexIdHelper.*;
 import static org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper.ORIGINAL_ID_KEY;
@@ -41,7 +39,6 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
 
     private static final ObjectFactory netexObjectFactory = new ObjectFactory();
 
-    private static final Pattern patternStreetNumber = Pattern.compile("^(\\d+)\\s*(.*)$");
 
     private final String superId;
 
@@ -66,16 +63,11 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
             PostalAddress netexPostalAddress = new PostalAddress();
             netexPostalAddress.setId(superId + ":PostalAddress:" + UUID.randomUUID());
             netexPostalAddress.setVersion("any");
-            if (tiamatParking.getAddress() != null) {
-                // Expression régulière pour capturer les premiers chiffres au début de l'adresse
-                Matcher matcher = patternStreetNumber.matcher(tiamatParking.getAddress());
-
-                if (matcher.matches()) {
-                    netexPostalAddress.setHouseNumber(matcher.group(1));
-                    netexPostalAddress.setStreet(new MultilingualString().withValue(matcher.group(2)));
-                } else {
-                    netexPostalAddress.setStreet(new MultilingualString().withValue(tiamatParking.getAddress()));
-                }
+            if (StringUtils.isNotBlank(tiamatParking.getAddress())) {
+                MultilingualString addressLine1 = new MultilingualString();
+                addressLine1.setValue(tiamatParking.getAddress());
+                addressLine1.setLang("fr");
+                netexPostalAddress.setAddressLine1(addressLine1);
             }
             if (tiamatParking.getInsee() != null) {
                 netexPostalAddress.setPostalRegion(tiamatParking.getInsee());
@@ -135,6 +127,16 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
         mapPaymentMethodAtoB(netexParking, tiamatParking);
         mapVehicleEntrancesMethodAtoB(netexParking, tiamatParking);
 
+        tiamatParking.setCardsAccepted(netexParking.getCardsAccepted());
+
+        if (StringUtils.isBlank(tiamatParking.getUrl()) && netexParking.getInfoLinks() != null) {
+            netexParking.getInfoLinks().getInfoLink().stream()
+                    .map(InfoLinkStructure::getValue)
+                    .filter(StringUtils::isNotBlank)
+                    .findFirst()
+                    .ifPresent(tiamatParking::setUrl);
+        }
+
         if (netexParking.getTypeOfParkingRef() != null) {
             tiamatParking.setTypeOfParkingRef(netexParking.getTypeOfParkingRef().getRef());
         }
@@ -191,12 +193,24 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
                 //tiamatDayType.setNetexId(netexDayType.getId());
 
                 if (netexDayType.getProperties() != null && CollectionUtils.isNotEmpty(netexDayType.getProperties().getPropertyOfDay())) {
-                    PropertyOfDay firstDay = netexDayType.getProperties().getPropertyOfDay().getFirst();
-                    if (firstDay.getDaysOfWeek() != null && CollectionUtils.isNotEmpty(firstDay.getDaysOfWeek())) {
-                        String dayOfWeekValue = firstDay.getDaysOfWeek().getFirst().value();
-                        org.rutebanken.tiamat.model.DayOfWeekEnumeration tiamatDayOfWeek = org.rutebanken.tiamat.model.DayOfWeekEnumeration.fromValue(dayOfWeekValue);
-                        tiamatDayType.setDays(tiamatDayOfWeek);
+                    List<org.rutebanken.tiamat.model.DayOfWeekEnumeration> tiamatDaysOfWeek = new ArrayList<>();
+                    List<org.rutebanken.tiamat.model.HolidayTypeEnumeration> tiamatHolidayTypes = new ArrayList<>();
+                    for (PropertyOfDay propertyOfDay : netexDayType.getProperties().getPropertyOfDay()) {
+                        for (DayOfWeekEnumeration dayOfWeek : CollectionUtils.emptyIfNull(propertyOfDay.getDaysOfWeek())) {
+                            var tiamatDayOfWeek = org.rutebanken.tiamat.model.DayOfWeekEnumeration.fromValue(dayOfWeek.value());
+                            if (!tiamatDaysOfWeek.contains(tiamatDayOfWeek)) {
+                                tiamatDaysOfWeek.add(tiamatDayOfWeek);
+                            }
+                        }
+                        for (HolidayTypeEnumeration holidayType : CollectionUtils.emptyIfNull(propertyOfDay.getHolidayTypes())) {
+                            var tiamatHolidayType = org.rutebanken.tiamat.model.HolidayTypeEnumeration.fromValue(holidayType.value());
+                            if (!tiamatHolidayTypes.contains(tiamatHolidayType)) {
+                                tiamatHolidayTypes.add(tiamatHolidayType);
+                            }
+                        }
                     }
+                    tiamatDayType.setDaysOfWeek(tiamatDaysOfWeek);
+                    tiamatDayType.setHolidayTypes(tiamatHolidayTypes);
                 }
 
                 if (netexDayType.getTimebands() != null && CollectionUtils.isNotEmpty(netexDayType.getTimebands().getTimebandRefOrTimeband())) {
@@ -216,7 +230,7 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
 
                             if (netexTimeband.getDayOffset() != null) {
                                 tiamatTimeBand.setDayOffset(netexTimeband.getDayOffset().intValue());
-                            } else if (netexTimeband.getEndTime().equals(LocalTime.of(0, 0, 0)) && netexTimeband.getDayOffset() == null) {
+                            } else if (LocalTime.MIDNIGHT.equals(netexTimeband.getEndTime())) {
                                 tiamatTimeBand.setDayOffset(1);
                             }
 
@@ -244,22 +258,25 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
         super.mapBtoA(tiamatParking, netexParking, context);
         NetexUtils.fillTypeOfKey(netexParking);
 
-        String originalId =
-                tiamatParking.getKeyValues().get(ORIGINAL_ID_KEY).getItems().stream().findFirst().orElseThrow();
+        netexParking.setId(toNetexParkingId(tiamatParking));
 
-        if (tiamatParking.getNetexId() != null && PARKING_ID_PATTERN.matcher(tiamatParking.getNetexId()).matches()) {
-            // netex id already in french NeTEx format (generated by Tiamat)
-            netexParking.setId(tiamatParking.getNetexId());
-        } else if (PARKING_ID_PATTERN.matcher(originalId).matches()) {
-            netexParking.setId(originalId);
-        } else if (PARKING_PAN_ID_PATTERN.matcher(originalId).matches()) {
-            netexParking.setId(panParkingIdToNetexParkingId(originalId));
-        } else {
-            netexParking.setId(otherParkingIdToNetexParkingId(originalId, tiamatParking.getInsee()));
+        // an empty placeEquipments is not valid against the NeTEx xsd
+        if (netexParking.getPlaceEquipments() != null &&
+                CollectionUtils.isEmpty(netexParking.getPlaceEquipments().getInstalledEquipmentRefOrInstalledEquipment())) {
+            netexParking.setPlaceEquipments(null);
         }
 
         mapPaymentMethodBtoA(tiamatParking, netexParking);
         mapVehicleEntrancesMethodBtoA(tiamatParking, netexParking);
+
+        // CardsAccepted is an xsd:NMTOKENS (minLength 1) : never call getCardsAccepted() on the NeTEx object
+        // when there is nothing to export, otherwise the lazily created empty list is marshalled as <CardsAccepted/>
+        List<String> cardsAccepted = CollectionUtils.emptyIfNull(tiamatParking.getCardsAccepted()).stream()
+                .filter(StringUtils::isNotBlank)
+                .toList();
+        if (!cardsAccepted.isEmpty()) {
+            netexParking.withCardsAccepted(cardsAccepted);
+        }
 
         if (StringUtils.isNotEmpty(tiamatParking.getParkingTypeRef())) {
             TypeOfParkingRefStructure typeOfParkingRefStructure = new TypeOfParkingRefStructure();
@@ -280,6 +297,7 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
             infoLinks.getInfoLink().add(infoLink);
 
             netexParking.setInfoLinks(infoLinks);
+            netexParking.setUrl(null);
         }
 
         if (tiamatParking.getParkingAreas() != null &&
@@ -322,6 +340,23 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
         }
     }
 
+    private static String toNetexParkingId(org.rutebanken.tiamat.model.Parking tiamatParking) {
+        if (tiamatParking.getNetexId() != null && PARKING_ID_PATTERN.matcher(tiamatParking.getNetexId()).matches()) {
+            // netex id already in french NeTEx format (generated by Tiamat)
+            return tiamatParking.getNetexId();
+        }
+
+        String originalId =
+                tiamatParking.getKeyValues().get(ORIGINAL_ID_KEY).getItems().stream().findFirst().orElseThrow();
+
+        if (PARKING_ID_PATTERN.matcher(originalId).matches()) {
+            return originalId;
+        } else if (PARKING_PAN_ID_PATTERN.matcher(originalId).matches()) {
+            return panParkingIdToNetexParkingId(originalId);
+        }
+        return otherParkingIdToNetexParkingId(originalId, tiamatParking.getInsee());
+    }
+
     private void mapValidityConditions(org.rutebanken.tiamat.model.Parking tiamatParking, Parking netexParking) {
 
         if ( CollectionUtils.isEmpty(tiamatParking.getAvailabilityConditions())) {
@@ -343,11 +378,15 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
                     netexDayType.setId(dayType.getNetexId());
                     netexDayType.setVersion("any");
 
-                    if (dayType.getDays() != null) {
+                    if (CollectionUtils.isNotEmpty(dayType.getDaysOfWeek()) || CollectionUtils.isNotEmpty(dayType.getHolidayTypes())) {
                         PropertiesOfDay_RelStructure propOfDayStruct = new PropertiesOfDay_RelStructure();
                         PropertyOfDay propOfDay = new PropertyOfDay();
-                        String dayOfWeekStr = dayType.getDays().value();
-                        propOfDay.getDaysOfWeek().add(DayOfWeekEnumeration.fromValue(dayOfWeekStr));
+                        for (var dayOfWeek : CollectionUtils.emptyIfNull(dayType.getDaysOfWeek())) {
+                            propOfDay.getDaysOfWeek().add(DayOfWeekEnumeration.fromValue(dayOfWeek.value()));
+                        }
+                        for (var holidayType : CollectionUtils.emptyIfNull(dayType.getHolidayTypes())) {
+                            propOfDay.getHolidayTypes().add(HolidayTypeEnumeration.fromValue(holidayType.value()));
+                        }
                         propOfDayStruct.getPropertyOfDay().add(propOfDay);
                         netexDayType.setProperties(propOfDayStruct);
                     }
@@ -360,7 +399,9 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
                             netexTimeBand.setVersion("any");
                             netexTimeBand.setStartTime(timeBand.getStartTime());
                             netexTimeBand.setEndTime(timeBand.getEndTime());
-                            netexTimeBand.setDayOffset(BigInteger.valueOf(timeBand.getDayOffset()));
+                            if (timeBand.getDayOffset() != null) {
+                                netexTimeBand.setDayOffset(BigInteger.valueOf(timeBand.getDayOffset()));
+                            }
                             netexTimeBands.add(netexTimeBand);
                         }
 

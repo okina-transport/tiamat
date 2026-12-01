@@ -10,6 +10,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.GeometryFactory;
 import org.rutebanken.tiamat.model.*;
 import org.springframework.jms.core.JmsTemplate;
 
@@ -64,6 +66,16 @@ class LoggingServiceTest {
         assertThat(entry.getService()).isEqualTo("TIAMAT");
         assertThat(entry.getLogContent().getObjectBefore()).isNull();
         assertThat(entry.getLogContent().getObjectAfter()).isNotBlank();
+    }
+
+    @Test
+    void logParkingCreation_serializesCentroidAsWkt() throws Exception {
+        Parking parking = buildParking("MOBIITI:Parking:1", "OP1");
+        parking.setCentroid(new GeometryFactory().createPoint(new Coordinate(5.3765985, 47.1932196)));
+
+        loggingService.logParkingCreation("alice", parking);
+
+        assertThat(captureLogEntry().getLogContent().getObjectAfter()).contains("\"centroid\":\"POINT (5.3765985 47.1932196)\"");
     }
 
     @Test

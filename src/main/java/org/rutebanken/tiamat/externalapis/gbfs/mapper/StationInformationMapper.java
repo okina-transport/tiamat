@@ -174,7 +174,8 @@ public class StationInformationMapper {
         parking.setName(toParkingName(gbfsStation));
         parking.setShortName(toShortName(gbfsStation));
         parking.setCentroid(toCentroid(gbfsStation));
-        parking.setAddress(gbfsStation.getAddress());
+        // a too long address is reported by GbfsParkingImporter, with the station id
+        parking.setAddress(Parking.truncateAddress(gbfsStation.getAddress()));
         parking.setInsee(toInsee(gbfsStation));
         parking.setCrossRoad(new MultilingualStringEntity(gbfsStation.getCrossStreet()));
         parking.setTotalCapacity(toTotalCapacity(gbfsStation));
@@ -211,6 +212,12 @@ public class StationInformationMapper {
         // required by Netex Parking FRANCE profile v1.2
         parking.setParkingLayout(toParkingLayout(gbfsStation));
         parking.setOrganisation(organisation);
+        if (StringUtils.isNotBlank(organisation.getOperator())) {
+            parking.setOperator(organisation.getOperator());
+        } else {
+            parking.setOperator(StringUtils.defaultIfBlank(organisation.getOriginalId(), "technique"));
+        }
+
         parking.setParkingType(parkingType);
         parking.setParkingProperties(toParkingProperties(gbfsStation, gbfsVehicleTypes));
         parking.setParkingAreas(toParkingAreas(gbfsStation, parkingAreaType));

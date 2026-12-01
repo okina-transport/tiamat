@@ -1,12 +1,13 @@
 package org.rutebanken.tiamat.netex;
 
+import jakarta.xml.bind.JAXBElement;
 import org.rutebanken.netex.model.*;
 import org.rutebanken.tiamat.netex.mapping.PublicationDeliveryHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
-import jakarta.xml.bind.JAXBElement;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -30,6 +31,23 @@ public class NetexUtils {
         return quays;
     }
 
+    public static boolean isEmptyPlaceEquipments(PlaceEquipments_RelStructure placeEquipments) {
+        return placeEquipments != null
+                && (placeEquipments.getInstalledEquipmentRefOrInstalledEquipment() == null
+                || placeEquipments.getInstalledEquipmentRefOrInstalledEquipment().isEmpty());
+    }
+
+
+    public static BigInteger getParkingAreaTotalCapacity(List<JAXBElement<?>> rest) {
+        if (rest == null) {
+            return null;
+        }
+        return rest.stream()
+                .filter(element -> "TotalCapacity".equals(element.getName().getLocalPart()))
+                .map(element -> (BigInteger) element.getValue())
+                .findFirst()
+                .orElse(null);
+    }
 
     public static void fillTypeOfKey(DataManagedObjectStructure object){
         if (object.getKeyList() == null || object.getKeyList().getKeyValue() == null || object.getKeyList().getKeyValue().isEmpty()){
@@ -41,6 +59,25 @@ public class NetexUtils {
                 keyValueStructure.setTypeOfKey("ALTERNATE_IDENTIFIER");
             }
         }
+    }
+
+    public static <T extends Common_VersionFrameStructure> List<T> getFrames(Class<T> frameClass, PublicationDeliveryStructure publicationDelivery) {
+        if (publicationDelivery.getDataObjects() == null) {
+            return List.of();
+        }
+        List<T> frames = new ArrayList<>();
+        for (JAXBElement<? extends Common_VersionFrameStructure> frame : publicationDelivery.getDataObjects().getCompositeFrameOrCommonFrame()) {
+            if (frameClass.isInstance(frame.getValue())) {
+                frames.add(frameClass.cast(frame.getValue()));
+            } else if (frame.getValue() instanceof CompositeFrame compositeFrame && compositeFrame.getFrames() != null) {
+                compositeFrame.getFrames().getCommonFrame().stream()
+                        .map(JAXBElement::getValue)
+                        .filter(frameClass::isInstance)
+                        .map(frameClass::cast)
+                        .forEach(frames::add);
+            }
+        }
+        return frames;
     }
 
     public static <Parking> List<Parking> getMembers(Class<Parking> clazz, List<JAXBElement<? extends EntityStructure>> members) {

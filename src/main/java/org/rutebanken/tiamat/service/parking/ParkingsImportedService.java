@@ -2,20 +2,22 @@ package org.rutebanken.tiamat.service.parking;
 
 import jakarta.transaction.Transactional;
 import org.apache.commons.lang3.StringUtils;
+import org.rutebanken.tiamat.general.ParkingsCSVHelper;
 import org.rutebanken.tiamat.model.*;
+import org.rutebanken.tiamat.model.job.AnalyzeImportErrorType;
+import org.rutebanken.tiamat.model.job.ImportWarnings;
+import org.rutebanken.tiamat.model.job.JobError;
 import org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper;
 import org.rutebanken.tiamat.repository.ParkingRepository;
 import org.rutebanken.tiamat.versioning.VersionCreator;
 import org.rutebanken.tiamat.versioning.save.ParkingVersionedSaverService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigInteger;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -24,30 +26,38 @@ import java.util.function.Supplier;
 @Transactional
 public class ParkingsImportedService {
 
+    private static final Logger logger = LoggerFactory.getLogger(ParkingsImportedService.class);
+
     private static final String ID_LOCAL = "id_local";
     private static final String ID_OSM = "id_osm";
+    private static final String OPERATOR_ORGANISATION_TYPE = "operator";
 
     private final ParkingRepository parkingRepository;
     private final NetexIdMapper netexIdMapper;
     private final ParkingVersionedSaverService parkingVersionedSaverService;
     private final VersionCreator versionCreator;
+    private final OrganisationsImportedService organisationsImportedService;
 
     @Autowired
-    ParkingsImportedService(ParkingRepository parkingRepository, NetexIdMapper netexIdMapper, ParkingVersionedSaverService parkingVersionedSaverService, VersionCreator versionCreator) {
+    ParkingsImportedService(ParkingRepository parkingRepository, NetexIdMapper netexIdMapper, ParkingVersionedSaverService parkingVersionedSaverService, VersionCreator versionCreator, OrganisationsImportedService organisationsImportedService) {
         this.parkingRepository = parkingRepository;
         this.netexIdMapper = netexIdMapper;
         this.parkingVersionedSaverService = parkingVersionedSaverService;
         this.versionCreator = versionCreator;
+        this.organisationsImportedService = organisationsImportedService;
     }
 
     public void createOrUpdateParkings(List<Parking> parkingsToSave) {
 
         Parking updatedParking;
+        Map<String, Organisation> operatorOrganisations = new HashMap<>();
 
         for (Parking parkingToSave : parkingsToSave) {
             boolean founded = false;
+            truncateAddress(parkingToSave);
 
             Parking parkingInBDD = retrieveParkingInBDD(parkingToSave);
+            attachOperatorOrganisation(parkingToSave, operatorOrganisations);
 
             if (parkingInBDD != null && parkingInBDD.getNetexId() != null) {
                 founded = true;
@@ -67,6 +77,20 @@ public class ParkingsImportedService {
                 parkingVersionedSaverService.saveNewVersion(parkingToSave);
             }
         }
+    }
+
+    private void attachOperatorOrganisation(Parking parking, Map<String, Organisation> operatorOrganisations) {
+        String operatorName = StringUtils.trimToNull(parking.getOperator());
+        if (parking.getOrganisation() != null || operatorName == null || ParkingsCSVHelper.DEFAULT_OPERATOR.equals(operatorName)) {
+            return;
+        }
+        parking.setOrganisation(operatorOrganisations.computeIfAbsent(operatorName, name -> {
+            Organisation organisation = new Organisation();
+            organisation.setName(name);
+            organisation.setOperator(name);
+            organisation.setType(OPERATOR_ORGANISATION_TYPE);
+            return organisationsImportedService.createOrUpdateOrganisation(organisation);
+        }));
     }
 
     private Parking retrieveParkingInBDD(Parking parking) {
@@ -107,6 +131,31 @@ public class ParkingsImportedService {
 
     private double roundFourDigits(double inputValue) {
         return Math.round(inputValue * 10000.0) / 10000.0;
+    }
+
+    /**
+     * The address is truncated to {@link Parking#ADDRESS_MAX_LENGTH} characters (size of the database column):
+     * some sources (ex: GBFS feeds) put free information text in it. A truncation is reported as an import warning.
+     *
+     * @param parking imported parking, before it is merged with the parking found in database
+     */
+    static void truncateAddress(Parking parking) {
+        String address = parking.getAddress();
+        if (address == null) {
+            return;
+        }
+        int length = address.codePointCount(0, address.length());
+        if (length <= Parking.ADDRESS_MAX_LENGTH) {
+            return;
+        }
+        String parkingId = parking.getOriginalId() != null ? parking.getOriginalId() : parking.getNetexId();
+        logger.warn("Address of parking {} truncated from {} to {} characters", parkingId, length, Parking.ADDRESS_MAX_LENGTH);
+        ImportWarnings.add(JobError.warning(AnalyzeImportErrorType.FIELD_TRUNCATED)
+                .withParam("field", "address")
+                .withParam("entityId", parkingId != null ? parkingId : "")
+                .withParam("originalLength", String.valueOf(length))
+                .withParam("maxLength", String.valueOf(Parking.ADDRESS_MAX_LENGTH)));
+        parking.setAddress(Parking.truncateAddress(address));
     }
 
     private boolean populateParking(Parking existingParking, Parking updatedParking) {

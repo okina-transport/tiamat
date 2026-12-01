@@ -16,19 +16,17 @@
 package org.rutebanken.tiamat.netex.mapping;
 
 import org.junit.jupiter.api.Disabled;
-import org.locationtech.jts.geom.Coordinate;
-import ma.glasnost.orika.MappingContext;
-
 import org.junit.jupiter.api.Test;
+import org.locationtech.jts.geom.Coordinate;
 import org.rutebanken.netex.model.*;
 import org.rutebanken.netex.model.MultilingualString;
 import org.rutebanken.tiamat.TiamatIntegrationTest;
+import org.rutebanken.tiamat.model.*;
 import org.rutebanken.tiamat.model.AccessibilityAssessment;
 import org.rutebanken.tiamat.model.AccessibilityLimitation;
 import org.rutebanken.tiamat.model.AddressablePlaceRefStructure;
 import org.rutebanken.tiamat.model.AlternativeName;
 import org.rutebanken.tiamat.model.CountryRef;
-import org.rutebanken.tiamat.model.*;
 import org.rutebanken.tiamat.model.GroupOfStopPlaces;
 import org.rutebanken.tiamat.model.IanaCountryTldEnumeration;
 import org.rutebanken.tiamat.model.LimitationStatusEnumeration;
@@ -41,7 +39,6 @@ import org.rutebanken.tiamat.model.StopPlace;
 import org.rutebanken.tiamat.model.StopPlacesInFrame_RelStructure;
 import org.rutebanken.tiamat.model.TopographicPlace;
 import org.rutebanken.tiamat.model.TopographicPlaceRefStructure;
-import org.rutebanken.tiamat.netex.mapping.mapper.QuayMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.annotation.DirtiesContext;
 
@@ -50,8 +47,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 import static org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper.ORIGINAL_ID_KEY;
 
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -597,5 +592,180 @@ public class NetexMapperTest extends TiamatIntegrationTest {
         assertThat(
                 firstSiteRef.getRef())
                 .isEqualTo("NSR:StopPlace:1");
+    }
+
+    @Test
+    public void mapParkingInfoLinksCardsAcceptedReservationAndTypesOfPaymentMethodRoundTrip() {
+        org.rutebanken.netex.model.Parking netexParking = new org.rutebanken.netex.model.Parking()
+                .withId("FR:44109:Parking:23638:LOC")
+                .withVersion("1")
+                .withInfoLinks(new org.rutebanken.netex.model.GroupOfEntities_VersionStructure.InfoLinks()
+                        .withInfoLink(new InfoLinkStructure().withValue("https://fr.parkindigo.com/parking/patriarches")))
+                .withCardsAccepted("VISA", "MASTERCARD", "CB")
+                .withParkingReservation(org.rutebanken.netex.model.ParkingReservationEnumeration.REGISTRATION_REQUIRED)
+                .withTypesOfPaymentMethod(new TypeOfPaymentMethodRefs_RelStructure()
+                        .withTypeOfPaymentMethodRef(new TypeOfPaymentMethodRef().withRef("VISA")));
+
+        org.rutebanken.tiamat.model.Parking tiamatParking = netexMapper.mapToNetexModel(netexParking);
+        netexMapper.parseToSetTypeOfPaymentMethods(netexParking, tiamatParking, java.util.Map.of());
+
+        assertThat(tiamatParking.getUrl()).isEqualTo("https://fr.parkindigo.com/parking/patriarches");
+        assertThat(tiamatParking.getCardsAccepted()).containsExactly("VISA", "MASTERCARD", "CB");
+        assertThat(tiamatParking.getParkingReservation()).isEqualTo(org.rutebanken.tiamat.model.ParkingReservationEnumeration.REGISTRATION_REQUIRED);
+        assertThat(tiamatParking.getTypeOfPaymentMethods()).hasSize(1);
+        assertThat(tiamatParking.getTypeOfPaymentMethods().getFirst().getName().getValue()).isEqualTo("VISA");
+
+        org.rutebanken.netex.model.Parking exported = netexMapper.mapToNetexModel(tiamatParking);
+
+        assertThat(exported.getInfoLinks().getInfoLink()).extracting(InfoLinkStructure::getValue)
+                .containsExactly("https://fr.parkindigo.com/parking/patriarches");
+        assertThat(exported.getUrl()).isNull();
+        assertThat(exported.getCardsAccepted()).containsExactly("VISA", "MASTERCARD", "CB");
+        assertThat(exported.getParkingReservation()).isEqualTo(org.rutebanken.netex.model.ParkingReservationEnumeration.REGISTRATION_REQUIRED);
+    }
+
+    @Test
+    public void mapParkingValidityConditionsWithSeveralDaysOfWeekAndHolidayTypesRoundTrip() {
+        org.rutebanken.netex.model.DayType closedDayType = new org.rutebanken.netex.model.DayType()
+                .withId("FR:DayType:03:Qpark")
+                .withVersion("any")
+                .withProperties(new PropertiesOfDay_RelStructure().withPropertyOfDay(new PropertyOfDay()
+                        .withDaysOfWeek(org.rutebanken.netex.model.DayOfWeekEnumeration.SUNDAY, org.rutebanken.netex.model.DayOfWeekEnumeration.SATURDAY)
+                        .withHolidayTypes(org.rutebanken.netex.model.HolidayTypeEnumeration.NATIONAL_HOLIDAY)));
+        org.rutebanken.netex.model.AvailabilityCondition closedCondition = new org.rutebanken.netex.model.AvailabilityCondition()
+                .withId("FR:org.rutebanken.netex.model.AvailabilityCondition:02:Qpark")
+                .withVersion("any")
+                .withIsAvailable(false)
+                .withDayTypes(new DayTypes_RelStructure().withDayTypeRefOrDayType_(new ObjectFactory().createDayType(closedDayType)));
+
+        org.rutebanken.netex.model.Parking netexParking = new org.rutebanken.netex.model.Parking()
+                .withId("FR:44109:Parking:23638:LOC")
+                .withVersion("1")
+                .withValidityConditions(new ValidityConditions_RelStructure()
+                        .withValidityConditionRefOrValidBetweenOrValidityCondition_(new ObjectFactory().createAvailabilityCondition(closedCondition)));
+
+        org.rutebanken.tiamat.model.Parking tiamatParking = netexMapper.mapToNetexModel(netexParking);
+
+        org.rutebanken.tiamat.model.DayType tiamatDayType = tiamatParking.getAvailabilityConditions().iterator().next().getDayTypes().iterator().next();
+        assertThat(tiamatDayType.getDaysOfWeek()).containsExactly(org.rutebanken.tiamat.model.DayOfWeekEnumeration.SUNDAY, org.rutebanken.tiamat.model.DayOfWeekEnumeration.SATURDAY);
+        assertThat(tiamatDayType.getHolidayTypes()).containsExactly(org.rutebanken.tiamat.model.HolidayTypeEnumeration.NATIONAL_HOLIDAY);
+
+        org.rutebanken.netex.model.Parking exported = netexMapper.mapToNetexModel(tiamatParking);
+
+        org.rutebanken.netex.model.AvailabilityCondition exportedCondition = (org.rutebanken.netex.model.AvailabilityCondition) ((jakarta.xml.bind.JAXBElement<?>) exported.getValidityConditions()
+                .getValidityConditionRefOrValidBetweenOrValidityCondition_().getFirst()).getValue();
+        assertThat(exportedCondition.isIsAvailable()).isFalse();
+        org.rutebanken.netex.model.DayType exportedDayType = (org.rutebanken.netex.model.DayType) exportedCondition.getDayTypes().getDayTypeRefOrDayType_().getFirst().getValue();
+        PropertyOfDay exportedProperty = exportedDayType.getProperties().getPropertyOfDay().getFirst();
+        assertThat(exportedProperty.getDaysOfWeek()).containsExactly(org.rutebanken.netex.model.DayOfWeekEnumeration.SUNDAY, org.rutebanken.netex.model.DayOfWeekEnumeration.SATURDAY);
+        assertThat(exportedProperty.getHolidayTypes()).containsExactly(org.rutebanken.netex.model.HolidayTypeEnumeration.NATIONAL_HOLIDAY);
+    }
+
+    @Test
+    public void mapParkingWithEmptyPlaceEquipmentsShouldOmitPlaceEquipments() {
+        org.rutebanken.tiamat.model.Parking parking = new org.rutebanken.tiamat.model.Parking();
+        parking.setNetexId("MOBIITI:Parking:1");
+        parking.getKeyValues().put(ORIGINAL_ID_KEY, new org.rutebanken.tiamat.model.Value("FR:12345:Parking:1:LOC"));
+        parking.setPlaceEquipments(new org.rutebanken.tiamat.model.PlaceEquipment());
+
+        org.rutebanken.netex.model.Parking netexParking = netexMapper.getFacade().map(parking, org.rutebanken.netex.model.Parking.class);
+
+        assertThat(netexParking.getPlaceEquipments()).isNull();
+    }
+
+    @Test
+    public void mapParkingWithInstalledEquipmentShouldKeepPlaceEquipments() {
+        org.rutebanken.tiamat.model.Parking parking = new org.rutebanken.tiamat.model.Parking();
+        parking.setNetexId("MOBIITI:Parking:2");
+        parking.getKeyValues().put(ORIGINAL_ID_KEY, new org.rutebanken.tiamat.model.Value("FR:12345:Parking:2:LOC"));
+        org.rutebanken.tiamat.model.PlaceEquipment placeEquipment = new org.rutebanken.tiamat.model.PlaceEquipment();
+        org.rutebanken.tiamat.model.CycleStorageEquipment cycleStorageEquipment = new org.rutebanken.tiamat.model.CycleStorageEquipment();
+        cycleStorageEquipment.setNetexId("MOBIITI:CycleStorageEquipment:1");
+        placeEquipment.getInstalledEquipment().add(cycleStorageEquipment);
+        parking.setPlaceEquipments(placeEquipment);
+
+        org.rutebanken.netex.model.Parking netexParking = netexMapper.getFacade().map(parking, org.rutebanken.netex.model.Parking.class);
+
+        assertThat(netexParking.getPlaceEquipments()).isNotNull();
+        assertThat(netexParking.getPlaceEquipments().getInstalledEquipmentRefOrInstalledEquipment()).hasSize(1);
+    }
+
+    @Test
+    public void mapParkingAreaWithEmptyPlaceEquipmentsShouldOmitPlaceEquipments() {
+        org.rutebanken.tiamat.model.Parking parking = new org.rutebanken.tiamat.model.Parking();
+        parking.setNetexId("MOBIITI:Parking:3");
+        parking.getKeyValues().put(ORIGINAL_ID_KEY, new org.rutebanken.tiamat.model.Value("FR:12345:Parking:3:LOC"));
+        org.rutebanken.tiamat.model.ParkingArea parkingArea = new org.rutebanken.tiamat.model.ParkingArea();
+        parkingArea.setNetexId("MOBIITI:ParkingArea:1");
+        parkingArea.setSpecificParkingAreaUsage(org.rutebanken.tiamat.model.SpecificParkingAreaUsageEnumeration.NONE);
+        parkingArea.setPlaceEquipments(new org.rutebanken.tiamat.model.PlaceEquipment());
+        parking.setParkingAreas(new ArrayList<>(List.of(parkingArea)));
+
+        org.rutebanken.netex.model.Parking netexParking = netexMapper.getFacade().map(parking, org.rutebanken.netex.model.Parking.class);
+
+        assertThat(netexParking.getParkingAreas().getParkingAreaRefOrParkingArea_()).hasSize(1);
+        Object netexParkingArea = netexParking.getParkingAreas().getParkingAreaRefOrParkingArea_().get(0).getValue();
+        assertThat(netexParkingArea).isExactlyInstanceOf(org.rutebanken.netex.model.ParkingArea.class);
+        assertThat(((org.rutebanken.netex.model.ParkingArea) netexParkingArea).getPlaceEquipments()).isNull();
+    }
+
+    @Test
+    public void mapStopPlaceWithEmptyPlaceEquipmentsShouldOmitPlaceEquipments() {
+        StopPlace stopPlace = new StopPlace();
+        stopPlace.setNetexId("NSR:StopPlace:1");
+        stopPlace.setPlaceEquipments(new org.rutebanken.tiamat.model.PlaceEquipment());
+
+        org.rutebanken.netex.model.StopPlace netexStopPlace = netexMapper.mapToNetexModel(stopPlace);
+
+        assertThat(netexStopPlace.getPlaceEquipments()).isNull();
+        assertThat(stopPlace.getPlaceEquipments())
+                .as("tiamat entity must not be modified during export")
+                .isNotNull();
+    }
+
+    @Test
+    public void mapStopPlaceWithInstalledEquipmentShouldKeepPlaceEquipments() {
+        StopPlace stopPlace = new StopPlace();
+        stopPlace.setNetexId("NSR:StopPlace:2");
+        stopPlace.setPlaceEquipments(placeEquipmentWithShelter("NSR:ShelterEquipment:1"));
+
+        org.rutebanken.netex.model.StopPlace netexStopPlace = netexMapper.mapToNetexModel(stopPlace);
+
+        assertThat(netexStopPlace.getPlaceEquipments()).isNotNull();
+        assertThat(netexStopPlace.getPlaceEquipments().getInstalledEquipmentRefOrInstalledEquipment()).hasSize(1);
+    }
+
+    @Test
+    public void mapQuayWithEmptyPlaceEquipmentsShouldOmitPlaceEquipments() {
+        Quay quay = new Quay();
+        quay.setNetexId("NSR:Quay:1");
+        quay.setPlaceEquipments(new org.rutebanken.tiamat.model.PlaceEquipment());
+
+        org.rutebanken.netex.model.Quay netexQuay = netexMapper.mapToNetexModel(quay);
+
+        assertThat(netexQuay.getPlaceEquipments()).isNull();
+        assertThat(quay.getPlaceEquipments())
+                .as("tiamat entity must not be modified during export")
+                .isNotNull();
+    }
+
+    @Test
+    public void mapQuayWithInstalledEquipmentShouldKeepPlaceEquipments() {
+        Quay quay = new Quay();
+        quay.setNetexId("NSR:Quay:2");
+        quay.setPlaceEquipments(placeEquipmentWithShelter("NSR:ShelterEquipment:2"));
+
+        org.rutebanken.netex.model.Quay netexQuay = netexMapper.mapToNetexModel(quay);
+
+        assertThat(netexQuay.getPlaceEquipments()).isNotNull();
+        assertThat(netexQuay.getPlaceEquipments().getInstalledEquipmentRefOrInstalledEquipment()).hasSize(1);
+    }
+
+    private org.rutebanken.tiamat.model.PlaceEquipment placeEquipmentWithShelter(String shelterNetexId) {
+        org.rutebanken.tiamat.model.PlaceEquipment placeEquipment = new org.rutebanken.tiamat.model.PlaceEquipment();
+        org.rutebanken.tiamat.model.ShelterEquipment shelterEquipment = new org.rutebanken.tiamat.model.ShelterEquipment();
+        shelterEquipment.setNetexId(shelterNetexId);
+        placeEquipment.getInstalledEquipment().add(shelterEquipment);
+        return placeEquipment;
     }
 }

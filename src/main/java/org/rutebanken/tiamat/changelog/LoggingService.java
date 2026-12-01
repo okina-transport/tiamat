@@ -2,10 +2,13 @@ package org.rutebanken.tiamat.changelog;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.Nullable;
+import org.locationtech.jts.geom.Geometry;
 import org.rutebanken.tiamat.model.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jms.core.JmsTemplate;
@@ -31,7 +34,8 @@ public class LoggingService {
 
     public LoggingService(JmsTemplate jmsTemplate, ObjectMapper objectMapper, @Value("${user.actions.logging.enabled:false}") boolean loggingEnabled) {
         this.jmsTemplate = jmsTemplate;
-        this.objectMapper = objectMapper;
+        // JTS geometries are not beans (Point.getEnvelope() returns a Point, endless recursion): write them as WKT
+        this.objectMapper = objectMapper.copy().registerModule(new SimpleModule().addSerializer(Geometry.class, ToStringSerializer.instance));
         this.loggingEnabled = loggingEnabled;
     }
 

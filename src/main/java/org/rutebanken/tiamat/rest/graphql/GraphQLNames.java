@@ -177,6 +177,9 @@ public class GraphQLNames {
     public static final String OUTPUT_TYPE_PARKING_INTERFACE = OUTPUT_TYPE_PARKING + "Interface";
 
     public static final String INPUT_TYPE_PARKING = OUTPUT_TYPE_PARKING + INPUT_TYPE_POSTFIX;
+    public static final String INPUT_TYPE_PARKING_AVAILABILITY_CONDITION = OUTPUT_TYPE_PARKING + "AvailabilityCondition" + INPUT_TYPE_POSTFIX;
+    public static final String INPUT_TYPE_PARKING_DAY_TYPE = OUTPUT_TYPE_PARKING + "DayType" + INPUT_TYPE_POSTFIX;
+    public static final String INPUT_TYPE_PARKING_TIME_BAND = OUTPUT_TYPE_PARKING + "TimeBand" + INPUT_TYPE_POSTFIX;
 
     public static final String OUTPUT_TYPE_PARKING_PROPERTIES = "ParkingProperties";
     public static final String INPUT_TYPE_PARKING_PROPERTIES = OUTPUT_TYPE_PARKING_PROPERTIES + INPUT_TYPE_POSTFIX;
@@ -364,6 +367,15 @@ public class GraphQLNames {
     public static final String ORGANISATION_NAME = "organisationName";
     public static final String ORGANISATION_NAME_DESCRIPTION = "argument to filter stop places by organisation (provider) name, either the nearby stop places or the main search results";
 
+    public static final String ORGANISATION_PREFIX = "organisationPrefix";
+    public static final String ORGANISATION_PREFIX_DESCRIPTION = "Only return stop places having an imported-id or merged-id (on the stop place, its parent or one of its quays) starting with '<organisationPrefix>:' (case insensitive).";
+    public static final String TARIFF_ZONE_ORGANISATION_PREFIX_DESCRIPTION = "Only return tariff zones having an imported-id or fare-zone key value starting with '<organisationPrefix>:' (case insensitive). " +
+            "When set, page and size are applied to the search (otherwise all matching tariff zones are returned).";
+    public static final String TARIFF_ZONE_POINT_IN_TIME_DESCRIPTION = "Only return tariff zones whose latest version is valid at this point in time.";
+    public static final String SEARCH_QUAYS = "searchQuays";
+    public static final String SEARCH_QUAYS_DESCRIPTION = "When true, the query argument also searches in quays (name, public code, imported-id and merged-id, partial match). " +
+            "Results are still the stop places (or parent stop places) containing the matching quays.";
+
     public static final String DETECT_MULTI_MODAL_POINTS = "detectMultiModalPoints";
     public static final String DETECT_MULTI_MODAL_POINTS_DESCRIPTION = "Set to true only bus stations that have another different type of stop place arround";
 
@@ -525,10 +537,18 @@ public class GraphQLNames {
     public static final String TIME_BAND = "timeBand";
     public static final String INSEE_CODE = "inseeCode";
     public static final String MERGE_ID = "mergeId";
+    public static final String CREATED = "created";
     public static final String PROVIDER = "provider";
     public static final String ADDRESS = "address";
     public static final String CITY = "city";
     public static final String POSTAL_CODE = "postalCode";
+    public static final String OPERATOR = "operator";
+    public static final String AVAILABILITY_CONDITIONS = "availabilityConditions";
+    public static final String IS_AVAILABLE = "isAvailable";
+    public static final String DAY_TYPES = "dayTypes";
+    public static final String DAYS_OF_WEEK = "daysOfWeek";
+    public static final String TIME_BANDS = "timeBands";
+    public static final String DAY_OFFSET = "dayOffset";
     public static final String POI_CLASSIFICATIONS = "classifications";
     public static final String POI_FACILITY_SET = "pointOfInterestFacilitySet";
     public static final String POI_OPENING_HOURS = "pointOfInterestOpeningHours";

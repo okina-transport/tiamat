@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.Set;
+import java.util.TreeSet;
 
 @Component
 public class KeyValueListAppender {
@@ -60,19 +61,45 @@ public class KeyValueListAppender {
         return changed;
     }
 
+    /**
+     * Updates the single-valued external reference (ex: external-ref) of an existing object from an incoming object.
+     * <ul>
+     * <li>the existing object has no value: the incoming value is set;</li>
+     * <li>the existing object already has the incoming value, and only it: nothing changes;</li>
+     * <li>the existing object has several values (legacy data): it is normalized to the incoming value;</li>
+     * <li>the existing object has a single source (at most one imported-id): its value is replaced by the incoming
+     * one, the producer changed it;</li>
+     * <li>the existing object has several sources (several imported-ids: merged stops, or several producers): its
+     * value is kept. Each source sends its own value, replacing it would make the value alternate between the
+     * sources at each import, creating a new version of the object each time.</li>
+     * </ul>
+     * The imported-ids of the incoming object must have been appended to the existing object before calling this
+     * method, so that a newly merged source is taken into account.
+     *
+     * @return true when the value of the existing object changed
+     */
     public boolean appendKeyValueExternalRef(String key, DataManagedObjectStructure newObject, DataManagedObjectStructure existingObject) {
-        Set<String> existingObjectIds = existingObject.getOrCreateValues(key);
-        Set<String> newObjectIds = newObject.getOrCreateValues(key);
-
-        boolean changed = false;
-        for (String newOriginalId : newObjectIds) {
-            if(existingObjectIds.size() > 1 || !existingObjectIds.contains(newOriginalId)) {
-                existingObjectIds.clear();
-                logger.debug("Adding new {} '{}' to existing object {}", key, newOriginalId, existingObject);
-                existingObjectIds.add(newOriginalId);
-                changed = true;
-            }
+        Set<String> newValues = newObject.getOrCreateValues(key);
+        if (newValues.isEmpty()) {
+            return false;
         }
-        return changed;
+        Set<String> existingValues = existingObject.getOrCreateValues(key);
+        if (existingValues.size() == 1 && newValues.containsAll(existingValues)) {
+            return false;
+        }
+
+        // sorted, so that the value kept is the same at each import when the incoming object has several values
+        String newValue = new TreeSet<>(newValues).first();
+        boolean singleSource = existingObject.getOriginalIds().size() <= 1;
+        if (existingValues.size() == 1 && !singleSource) {
+            logger.debug("Keeping {} '{}' of object {} which has several sources, ignoring incoming value '{}'",
+                    key, existingValues, existingObject.getNetexId(), newValue);
+            return false;
+        }
+
+        logger.debug("Replacing {} {} by '{}' on existing object {}", key, existingValues, newValue, existingObject.getNetexId());
+        existingValues.clear();
+        existingValues.add(newValue);
+        return true;
     }
 }

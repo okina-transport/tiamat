@@ -235,7 +235,7 @@ public class LoggingService {
             operator = to.getOperator();
         }
         try {
-            log(actionType, user, netexId, operator, null, from != null ? objectMapper.writeValueAsString(from) : null, to != null ? objectMapper.writeValueAsString(to) : null);
+            log(actionType, user, netexId, operator, null, toJson(from), toJson(to));
         } catch (Exception e) {
             log.error("Unable to log {} for id {}", actionType, netexId, e);
         }
@@ -253,7 +253,7 @@ public class LoggingService {
             operator = to.getOperator();
         }
         try {
-            log(actionType, user, netexId, operator, null, from != null ? objectMapper.writeValueAsString(from) : null, to != null ? objectMapper.writeValueAsString(to) : null);
+            log(actionType, user, netexId, operator, null, toJson(from), toJson(to));
         } catch (Exception e) {
             log.error("Unable to log {} for id {}", actionType, netexId, e);
         }
@@ -272,7 +272,7 @@ public class LoggingService {
             provider = to.getProvider();
         }
         try {
-            log(actionType, user, netexId, provider, metadata, from != null ? objectMapper.writeValueAsString(from) : null, to != null ? objectMapper.writeValueAsString(to) : null);
+            log(actionType, user, netexId, provider, metadata, toJson(from), toJson(to));
         } catch (Exception e) {
             log.error("Unable to log {} for id {}", actionType, netexId, e);
         }
@@ -287,7 +287,7 @@ public class LoggingService {
             netexId = to.getNetexId();
         }
         try {
-            log(actionType, user, netexId, provider, null, from != null ? objectMapper.writeValueAsString(from) : null, to != null ? objectMapper.writeValueAsString(to) : null);
+            log(actionType, user, netexId, provider, null, toJson(from), toJson(to));
         } catch (Exception e) {
             log.error("Unable to log {} for id {}", actionType, netexId, e);
         }
@@ -300,6 +300,17 @@ public class LoggingService {
         } catch (Exception e) {
             log.error("Unable to log {} for file {}", actionType, fileName, e);
         }
+    }
+
+    /**
+     * Serializes the object only when logging is enabled: serialization calls every getter of the entity,
+     * some of which have side effects (e.g. getOriginalNames() creating empty key values).
+     */
+    private String toJson(@Nullable Object object) throws JsonProcessingException {
+        if (!loggingEnabled || object == null) {
+            return null;
+        }
+        return objectMapper.writeValueAsString(object);
     }
 
     private void log(LoggingActionType actionType, String user, String objectId, String organization, String metadata, String objectBefore, String objectAfter) throws JsonProcessingException {

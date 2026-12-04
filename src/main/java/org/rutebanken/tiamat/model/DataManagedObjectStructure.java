@@ -15,6 +15,7 @@
 
 package org.rutebanken.tiamat.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
 import org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper;
@@ -74,12 +75,18 @@ public abstract class DataManagedObjectStructure
         return keyValues.get(key).getItems();
     }
 
+    // getOrCreateValues adds an empty key value: keep JSON serialization free of side effects
+    @JsonIgnore
     public Set<String> getOriginalIds() {
         return getOrCreateValues(NetexIdMapper.ORIGINAL_ID_KEY);
     }
 
+    // getOrCreateValues adds an empty key value: keep JSON serialization free of side effects
+    @JsonIgnore
     public Set<String> getOriginalNames() { return getOrCreateValues(NetexIdMapper.ORIGINAL_NAME_KEY); }
 
+    // getOrCreateValues adds an empty key value: keep JSON serialization free of side effects
+    @JsonIgnore
     public Set<String> getOriginalStopCodes() { return getOrCreateValues(NetexIdMapper.ORIGINAL_STOPCODE_KEY); }
 
 

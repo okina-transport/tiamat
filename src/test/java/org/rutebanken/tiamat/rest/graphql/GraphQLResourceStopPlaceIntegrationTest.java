@@ -1004,8 +1004,7 @@ public class GraphQLResourceStopPlaceIntegrationTest extends AbstractGraphQLReso
                 .body("id", notNullValue())
                 .body("name.value", equalTo(name))
                 .body("shortName.value", equalTo(""))
-                .body("keyValues[1].key", equalTo(GraphQLNames.IMPORTED_ID))
-                .body("keyValues[1].values[0]", equalTo(originalId.trim()));
+                .body("keyValues.find { it.key == '" + GraphQLNames.IMPORTED_ID + "' }.values[0]", equalTo(originalId.trim()));
 
 
         assertThat(entityChangedJMSListener.hasReceivedEvent(null, 1L, EntityChangedEvent.CrudAction.CREATE, null)).isTrue();

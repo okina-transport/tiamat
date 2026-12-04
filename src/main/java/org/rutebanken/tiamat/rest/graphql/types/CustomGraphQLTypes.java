@@ -786,7 +786,12 @@ public class CustomGraphQLTypes {
                     .type(new GraphQLList(timeBandObjectType)))
             .field(newFieldDefinition()
                     .name(DAY_OF_THE_WEEK)
-                    .type(daysOfWeekEnumeration))
+                    .type(daysOfWeekEnumeration)
+                    .dataFetcher(env -> {
+                        DayType dayType = env.getSource();
+                        List<DayOfWeekEnumeration> daysOfWeek = dayType == null ? null : dayType.getDaysOfWeek();
+                        return daysOfWeek == null || daysOfWeek.isEmpty() ? null : daysOfWeek.get(0);
+                    }))
             .build();
 
     public static GraphQLObjectType pointOfInterestValidityConditionSetObjectType = newObject()

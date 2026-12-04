@@ -2,6 +2,7 @@ package org.rutebanken.tiamat.changelog;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import org.apache.commons.lang3.StringUtils;
@@ -35,7 +36,10 @@ public class LoggingService {
     public LoggingService(JmsTemplate jmsTemplate, ObjectMapper objectMapper, @Value("${user.actions.logging.enabled:false}") boolean loggingEnabled) {
         this.jmsTemplate = jmsTemplate;
         // JTS geometries are not beans (Point.getEnvelope() returns a Point, endless recursion): write them as WKT
-        this.objectMapper = objectMapper.copy().registerModule(new SimpleModule().addSerializer(Geometry.class, ToStringSerializer.instance));
+        // Lazy relations (e.g. Parking.postalAddress) are Hibernate proxies whose hibernateLazyInitializer has no properties
+        this.objectMapper = objectMapper.copy()
+                .registerModule(new SimpleModule().addSerializer(Geometry.class, ToStringSerializer.instance))
+                .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
         this.loggingEnabled = loggingEnabled;
     }
 

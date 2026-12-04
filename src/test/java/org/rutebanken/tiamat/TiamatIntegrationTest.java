@@ -32,8 +32,10 @@ import org.rutebanken.tiamat.domain.ChouetteInfo;
 import org.rutebanken.tiamat.domain.Provider;
 import org.rutebanken.tiamat.model.StopPlace;
 import org.rutebanken.tiamat.netex.id.GeneratedIdState;
+import org.rutebanken.tiamat.repository.AccessibilityAssessmentRepository;
 import org.rutebanken.tiamat.repository.CacheProviderRepository;
 import org.rutebanken.tiamat.repository.GroupOfStopPlacesRepository;
+import org.rutebanken.tiamat.repository.ParkingAreasRepository;
 import org.rutebanken.tiamat.repository.ParkingRepository;
 import org.rutebanken.tiamat.repository.PathJunctionRepository;
 import org.rutebanken.tiamat.repository.PathLinkRepository;
@@ -108,6 +110,12 @@ public abstract class TiamatIntegrationTest {
 
     @Autowired
     protected ParkingVersionedSaverService parkingVersionedSaverService;
+
+    @Autowired
+    protected ParkingAreasRepository parkingAreasRepository;
+
+    @Autowired
+    protected AccessibilityAssessmentRepository accessibilityAssessmentRepository;
 
     @Autowired
     protected TopographicPlaceRepository topographicPlaceRepository;
@@ -250,6 +258,15 @@ public abstract class TiamatIntegrationTest {
 
         parkingRepository.deleteAll();
         parkingRepository.flush();
+
+        // Parking areas and accessibility assessments saved on their own (without a parent stop place or parking)
+        // are not removed by the deletions above. They must be removed because the id generation is reset below:
+        // otherwise, the next generated netex ids would collide with the ones still in database.
+        parkingAreasRepository.deleteAll();
+        parkingAreasRepository.flush();
+
+        accessibilityAssessmentRepository.deleteAll();
+        accessibilityAssessmentRepository.flush();
 
         tariffZoneRepository.deleteAll();
         tariffZoneRepository.flush();

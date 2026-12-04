@@ -5,7 +5,6 @@ import org.rutebanken.tiamat.TiamatIntegrationTest;
 import org.rutebanken.tiamat.model.AccessibilityAssessment;
 import org.rutebanken.tiamat.model.LimitationStatusEnumeration;
 import org.rutebanken.tiamat.model.ParkingArea;
-import org.rutebanken.tiamat.repository.AccessibilityAssessmentRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.annotation.DirtiesContext;
 
@@ -13,9 +12,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class ParkingAreasVersionedSaverServiceTest extends TiamatIntegrationTest {
-
-    @Autowired
-    private AccessibilityAssessmentRepository accessibilityAssessmentRepository;
 
     @Autowired
     private ParkingAreasVersionedSaverService parkingAreasVersionedSaverService;

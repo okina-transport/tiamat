@@ -40,6 +40,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -51,6 +54,9 @@ import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.*;
 class PointOfInterestUpdater implements DataFetcher {
 
     private static final Logger logger = LoggerFactory.getLogger(PointOfInterestUpdater.class);
+    private static final String FACILITY_FULL_DAY = "Journée";
+    private static final String FACILITY_HALF_DAY = "Demi journée";
+    private static final ZoneId OPENING_HOURS_ZONE = ZoneId.of("Europe/Paris");
     @Autowired
     private PointOfInterestRepository pointOfInterestRepository;
     @Autowired
@@ -114,7 +120,11 @@ class PointOfInterestUpdater implements DataFetcher {
             authorizationService.assertAuthorized(ROLE_EDIT_STOPS, Arrays.asList(existingVersion, updatedPointOfInterest));
 
             logger.info("Saving new version of point of interest {}", updatedPointOfInterest);
+            assignOpeningHoursIds(updatedPointOfInterest);
             updatedPointOfInterest = pointOfInterestVersionedSaverService.saveNewVersion(updatedPointOfInterest);
+            // En création, le netex_id du POI n'est connu qu'après la sauvegarde : les ids des horaires sont
+            // alors complétés sur l'entité managée et persistés au commit de la transaction.
+            assignOpeningHoursIds(updatedPointOfInterest);
 
             logPOI(existingVersion, user, updatedPointOfInterest);
 
@@ -215,7 +225,7 @@ class PointOfInterestUpdater implements DataFetcher {
         }
 
         if (input.get(POI_OPENING_HOURS) != null) {
-            PointOfInterestOpeningHours pointOfInterestOpeningHours = mapPointOfInterestExistingHours((Map) input.get("pointOfInterestOpeningHours"), (String) input.get("id"));
+            PointOfInterestOpeningHours pointOfInterestOpeningHours = mapPointOfInterestExistingHours((Map) input.get(POI_OPENING_HOURS));
             updatedPointOfInterest.setPointOfInterestOpeningHours(pointOfInterestOpeningHours);
             isUpdated = true;
         }
@@ -225,9 +235,7 @@ class PointOfInterestUpdater implements DataFetcher {
         return isUpdated;
     }
 
-    private PointOfInterestOpeningHours mapPointOfInterestExistingHours(Map<String, Object> pointOfInterestValidityConditionSet, String poiId) {
-
-        String poiNetexId = poiId.trim().split(":")[2];
+    private PointOfInterestOpeningHours mapPointOfInterestExistingHours(Map<String, Object> pointOfInterestValidityConditionSet) {
 
         PointOfInterestOpeningHours pointOfInterestOpeningHours = new PointOfInterestOpeningHours();
         Set<DayType> dayTypes = pointOfInterestValidityConditionSet.entrySet().stream()
@@ -236,33 +244,86 @@ class PointOfInterestUpdater implements DataFetcher {
                     Set<TimeBand> timeBands = new HashSet<>();
                     DayOfWeekEnumeration dayOfWeek = DayOfWeekEnumeration.fromValue(entry.getKey());
                     dayType.setDaysOfWeek(List.of(dayOfWeek));
-                    String day = dayOfWeek.value();
-                    dayType.setNetexId("FR:DayType:" + day + "_" + poiNetexId);
                     Map<?, ?> value = (Map<?, ?>) entry.getValue();
-                    if (value.get("facility").equals("Journée")) {
-                        TimeBand timeBand = new TimeBand();
-                        timeBand.setEndTime(LocalTime.parse((CharSequence) value.get("endTime")));
-                        timeBand.setStartTime(LocalTime.parse((CharSequence) value.get("startTime")));
-                        timeBand.setNetexId(createTimeBandId(day, "", poiNetexId));
-                        timeBands.add(timeBand);
-                    } else if (value.get("facility").equals("Demi journée")) {
-                        TimeBand timeBand = new TimeBand();
-                        timeBand.setEndTime(LocalTime.parse((CharSequence) value.get("endTimeAm")));
-                        timeBand.setStartTime(LocalTime.parse((CharSequence) value.get("startTimeAm")));
-                        timeBand.setNetexId(createTimeBandId(day, "_am", poiNetexId));
-                        timeBands.add(timeBand);
-
-                        TimeBand timeBand2 = new TimeBand();
-                        timeBand2.setEndTime(LocalTime.parse((CharSequence) value.get("endTimePm")));
-                        timeBand2.setStartTime(LocalTime.parse((CharSequence) value.get("startTimePm")));
-                        timeBand2.setNetexId(createTimeBandId(day, "_pm", poiNetexId));
-                        timeBands.add(timeBand2);
+                    Object facility = value.get("facility");
+                    if (FACILITY_FULL_DAY.equals(facility)) {
+                        addTimeBandIfComplete(timeBands, dayOfWeek, value.get("startTime"), value.get("endTime"));
+                    } else if (FACILITY_HALF_DAY.equals(facility)) {
+                        addTimeBandIfComplete(timeBands, dayOfWeek, value.get("startTimeAm"), value.get("endTimeAm"));
+                        addTimeBandIfComplete(timeBands, dayOfWeek, value.get("startTimePm"), value.get("endTimePm"));
                     }
+                    dayType.setTimeBand(timeBands);
                     return dayType;
                 }).collect(Collectors.toSet());
 
         pointOfInterestOpeningHours.setDaysType(dayTypes);
         return pointOfInterestOpeningHours;
+    }
+
+    /**
+     * Ajoute une plage horaire uniquement si l'heure de début et l'heure de fin sont renseignées.
+     * Si aucune des deux n'est renseignée, la plage est ignorée.
+     * Si une seule des deux est renseignée, la saisie est incohérente : une exception est levée.
+     */
+    static void addTimeBandIfComplete(Set<TimeBand> timeBands, DayOfWeekEnumeration dayOfWeek, Object startTime, Object endTime) {
+        LocalTime start = parseTime(startTime);
+        LocalTime end = parseTime(endTime);
+        if (start == null && end == null) {
+            return;
+        }
+        if (start == null || end == null) {
+            throw new IllegalArgumentException("Opening hours for " + dayOfWeek.value()
+                    + " must have both a start time and an end time (start: " + startTime + ", end: " + endTime + ")");
+        }
+        TimeBand timeBand = new TimeBand();
+        timeBand.setStartTime(start);
+        timeBand.setEndTime(end);
+        timeBands.add(timeBand);
+    }
+
+    /**
+     * Accepte une heure seule (HH:mm, HH:mm:ss) ou une date-heure ISO 8601 avec fuseau
+     * (ex. 2026-12-04T09:44:14.616Z, envoyée par Abzu), convertie en heure locale française.
+     */
+    static LocalTime parseTime(Object time) {
+        if (time == null || StringUtils.isBlank(time.toString())) {
+            return null;
+        }
+        String value = time.toString().trim();
+        try {
+            return LocalTime.parse(value);
+        } catch (DateTimeParseException e) {
+            return OffsetDateTime.parse(value).atZoneSameInstant(OPENING_HOURS_ZONE).toLocalTime();
+        }
+    }
+
+    /**
+     * Construit les netex ids des DayType / TimeBand à partir du netex_id du POI.
+     * Ne fait rien tant que le POI n'a pas de netex_id (création avant sauvegarde).
+     */
+    private void assignOpeningHoursIds(PointOfInterest pointOfInterest) {
+        PointOfInterestOpeningHours openingHours = pointOfInterest.getPointOfInterestOpeningHours();
+        String poiNetexId = pointOfInterest.getNetexId();
+        if (openingHours == null || openingHours.getDaysType() == null || poiNetexId == null) {
+            return;
+        }
+        String poiIdSuffix = poiNetexId.substring(poiNetexId.lastIndexOf(':') + 1);
+
+        for (DayType dayType : openingHours.getDaysType()) {
+            if (dayType.getDaysOfWeek() == null || dayType.getDaysOfWeek().isEmpty()) {
+                continue;
+            }
+            String day = dayType.getDaysOfWeek().get(0).value();
+            dayType.setNetexId("FR:DayType:" + day + "_" + poiIdSuffix);
+
+            List<TimeBand> timeBands = dayType.getTimeBand().stream()
+                    .sorted(Comparator.comparing(TimeBand::getStartTime, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .toList();
+            for (int i = 0; i < timeBands.size(); i++) {
+                String suffix = timeBands.size() == 1 ? "" : (i == 0 ? "_am" : "_pm");
+                timeBands.get(i).setNetexId(createTimeBandId(day, suffix, poiIdSuffix));
+            }
+        }
     }
 
     private String createTimeBandId(String day, String suffix, String poiNetexId) {

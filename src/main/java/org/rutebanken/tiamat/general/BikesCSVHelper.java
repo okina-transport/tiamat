@@ -516,7 +516,7 @@ public class BikesCSVHelper {
 
         try {
             response = restTemplate.exchange(dataGouvUrl, HttpMethod.GET, HttpEntity.EMPTY, String.class);
-            JSONObject body = new JSONObject(Objects.requireNonNull(response.getBody()).toString());
+            JSONObject body = new JSONObject(getNonNullBody(response, dataGouvUrl));
 
             if (body.getJSONArray("features") != null && body.getJSONArray("features").length() > 0) {
 
@@ -528,7 +528,7 @@ public class BikesCSVHelper {
             } else {
 
                 response = restTemplate.exchange(geoApiGouvUrl, HttpMethod.GET, HttpEntity.EMPTY, Object.class);
-                body = new JSONObject(Objects.requireNonNull(response.getBody()).toString());
+                body = new JSONObject(getNonNullBody(response, geoApiGouvUrl));
 
                 if (body.getString("nom") != null && !body.getString("nom").isEmpty()) {
                     city = body.getString("nom");
@@ -557,5 +557,16 @@ public class BikesCSVHelper {
             }
             return sb.toString();
         }
+    }
+
+    /**
+     * Returns the body of the response as a String
+     * @throws IllegalArgumentException if the response has no body
+     */
+    private static String getNonNullBody(ResponseEntity<?> response, String url) {
+        if (response == null || response.getBody() == null) {
+            throw new IllegalArgumentException("Empty response body from " + url);
+        }
+        return response.getBody().toString();
     }
 }

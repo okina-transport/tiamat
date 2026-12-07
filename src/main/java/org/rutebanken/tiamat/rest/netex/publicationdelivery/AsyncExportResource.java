@@ -18,7 +18,6 @@ package org.rutebanken.tiamat.rest.netex.publicationdelivery;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -26,9 +25,8 @@ import org.rutebanken.tiamat.exporter.AsyncPublicationDeliveryExporter;
 import org.rutebanken.tiamat.exporter.params.ExportParams;
 import org.rutebanken.tiamat.model.job.Job;
 import org.rutebanken.tiamat.model.job.JobStatus;
-import org.rutebanken.tiamat.repository.JobRepository;
-import org.rutebanken.tiamat.service.export.NetexExportSummaryService;
 import org.rutebanken.tiamat.security.RolesChecker;
+import org.rutebanken.tiamat.service.export.NetexExportSummaryService;
 import org.rutebanken.tiamat.service.stopplace.ExportFileSummary;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,7 +38,6 @@ import java.io.File;
 import java.io.InputStream;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 
 import static org.rutebanken.tiamat.rest.netex.publicationdelivery.AsyncExportResource.ASYNC_EXPORT_JOB_PATH;
 
@@ -55,17 +52,14 @@ public class AsyncExportResource {
     public static final String ASYNC_EXPORT_JOB_PATH = "export";
     private static final Logger logger = LoggerFactory.getLogger(AsyncExportResource.class);
     private final AsyncPublicationDeliveryExporter asyncPublicationDeliveryExporter;
-    private final JobRepository jobRepository;
     private final NetexExportSummaryService netexExportSummaryService;
     private final RolesChecker rolesChecker;
 
     @Autowired
     public AsyncExportResource(AsyncPublicationDeliveryExporter asyncPublicationDeliveryExporter,
-                               JobRepository jobRepository,
                                NetexExportSummaryService netexExportSummaryService,
                                RolesChecker rolesChecker) {
         this.asyncPublicationDeliveryExporter = asyncPublicationDeliveryExporter;
-        this.jobRepository = jobRepository;
         this.netexExportSummaryService = netexExportSummaryService;
         this.rolesChecker = rolesChecker;
     }
@@ -114,26 +108,6 @@ public class AsyncExportResource {
                                 @HeaderParam("exportExternalIds") String exportExternalIds, @HeaderParam("hasPostProcess") Boolean hasPostProcess, @HeaderParam("ExportFileName") String fileName) {
         Job job = asyncPublicationDeliveryExporter.startExportJob(username, Boolean.valueOf(exportGeneratedMissingQuayser), exportParams, Boolean.valueOf(exportExternalIds), hasPostProcess, fileName);
         return Response.ok(job).build();
-    }
-
-
-    @POST
-    @Produces(MediaType.APPLICATION_JSON)
-    @Path("setPostProcessCompleted/{jobId}")
-    @Transactional
-    public Response setPostProcessCompleted(@PathParam(value = "jobId") Long jobId) {
-
-        Optional<Job> existingJobOpt = jobRepository.findById(jobId);
-
-        if (existingJobOpt.isEmpty()) {
-            logger.error("Unable to set PostProcessCompleted for job with id " + jobId);
-            return Response.noContent().build();
-        }
-
-        Job job = existingJobOpt.get();
-        job.setLugCompleted(true);
-        jobRepository.save(job);
-        return Response.ok().build();
     }
 
     @GET

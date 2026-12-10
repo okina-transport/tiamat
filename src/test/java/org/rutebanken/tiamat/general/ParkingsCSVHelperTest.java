@@ -32,6 +32,14 @@ class ParkingsCSVHelperTest {
     }
 
     @Test
+    void parsesFileStartingWithUtf8Bom() throws IOException {
+        try (InputStream is = fileStream("parkings_valid_utf8_bom.csv")) {
+            List<DtoParking> parkings = ParkingsCSVHelper.parseDocument(is);
+            assertThat(parkings).hasSize(2);
+        }
+    }
+
+    @Test
     void mapsFrenchAndNetexUserTypes() throws IOException {
         try (InputStream is = fileStream("parkings_valid.csv")) {
             List<Parking> parkings = ParkingsCSVHelper.mapFromDtoToEntity(ParkingsCSVHelper.parseDocument(is),

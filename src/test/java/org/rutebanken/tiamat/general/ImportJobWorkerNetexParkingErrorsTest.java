@@ -209,6 +209,18 @@ class ImportJobWorkerNetexParkingErrorsTest extends TiamatIntegrationTest {
     }
 
     @Test
+    void reportsDetailOnMissingEndTag() throws IOException {
+        Job job = runNetexParkingImport("parkings_v1.2_missing_end_tag.xml");
+
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
+        assertThat(job.getErrors()).hasSize(1);
+        JobError error = job.getErrors().getFirst();
+        assertThat(error.getCode()).isEqualTo(AnalyzeImportErrorType.TEMPLATE);
+        assertThat(error.getParams().get("detail")).isNotBlank().doesNotContain("\u0000");
+        assertThat(job.getMessage()).doesNotContain("\u0000");
+    }
+
+    @Test
     void populatesStructuredErrorsOnMissingRequiredData() throws IOException {
         Job job = runNetexParkingImport("parkings_v1.2_missing_required_fields_valid_tof.xml");
 
@@ -241,6 +253,14 @@ class ImportJobWorkerNetexParkingErrorsTest extends TiamatIntegrationTest {
 
         assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
         assertThat(job.getErrors()).extracting(JobError::getCode).containsExactly(AnalyzeImportErrorType.TEMPLATE);
+    }
+
+    @Test
+    void failsWithDetailOnExcelFile() throws IOException {
+        Job job = runNetexParkingImport("parkings.xlsx");
+
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
+        assertThat(job.getErrors()).isNotEmpty();
     }
 
     private Job runNetexParkingImport(String fileName) throws IOException {

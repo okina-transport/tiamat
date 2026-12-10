@@ -207,9 +207,38 @@ public class ImportJobWorker implements Runnable {
         } finally {
             addWarnings(ImportWarnings.stop());
             job.setErrors(ImportErrorLimit.cap(job.getErrors()));
-            jobRepository.save(job);
+            saveJob();
             closeInputStream();
         }
+    }
+
+    private void saveJob() {
+        removeNullCharacters();
+        try {
+            jobRepository.save(job);
+        } catch (Exception e) {
+            logger.error("Could not save import job {}, it is saved as failed with an unexpected error", job.getId(), e);
+            job.setStatus(JobStatus.FAILED);
+            job.setFinished(Instant.now());
+            job.setErrors(List.of(JobError.error(AnalyzeImportErrorType.UNEXPECTED)));
+            job.setMessage(removeNullCharacters("Error saving import job " + job.getId() + ". " + e.getClass().getSimpleName() + " - " + e.getMessage()));
+            try {
+                jobRepository.save(job);
+            } catch (Exception fallbackException) {
+                logger.error("Could not save import job {} as failed, it stays in PROCESSING", job.getId(), fallbackException);
+            }
+        }
+    }
+
+    private void removeNullCharacters() {
+        job.setMessage(removeNullCharacters(job.getMessage()));
+        if (job.getErrors() != null) {
+            job.getErrors().forEach(error -> error.getParams().replaceAll((name, value) -> removeNullCharacters(value)));
+        }
+    }
+
+    private static String removeNullCharacters(String value) {
+        return value != null ? value.replace("\u0000", "") : null;
     }
 
     /**
@@ -395,7 +424,10 @@ public class ImportJobWorker implements Runnable {
             if (parseException != null) {
                 throw InvalidXmlException.from(parseException);
             }
-            throw new AnalyzeImportException(AnalyzeImportErrorType.TEMPLATE, "Le fichier NeTEx est invalide ou mal formé : " + e.getMessage());
+            String detail = e.getMessage() == null && e instanceof JAXBException jaxbException && jaxbException.getLinkedException() != null
+                    ? jaxbException.getLinkedException().getMessage()
+                    : e.getMessage();
+            throw new InvalidXmlException("Le fichier NeTEx est invalide ou mal formé : " + detail, null, null, detail);
         }
     }
 

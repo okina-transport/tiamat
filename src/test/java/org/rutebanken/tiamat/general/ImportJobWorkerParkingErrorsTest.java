@@ -175,6 +175,14 @@ class ImportJobWorkerParkingErrorsTest extends TiamatIntegrationTest {
                 .containsExactly(Parking.ADDRESS_MAX_LENGTH);
     }
 
+    @Test
+    void failsWithDetailOnExcelFile() throws IOException {
+        Job job = runParkingImport("parkings.xlsx");
+
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
+        assertThat(job.getErrors()).isNotEmpty();
+    }
+
     private Job runParkingImport(String fileName) throws IOException {
         Job job = new Job();
         job.setFileName(fileName);

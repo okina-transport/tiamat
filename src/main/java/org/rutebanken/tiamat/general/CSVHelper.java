@@ -2,8 +2,9 @@ package org.rutebanken.tiamat.general;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
+import org.apache.commons.io.IOUtils;
+import org.apache.commons.io.input.BOMInputStream;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
@@ -11,22 +12,12 @@ import java.util.List;
 
 public class CSVHelper {
 
+    private CSVHelper() {
+    }
 
     public static CSVParser getRecords(InputStream csvFile) throws IOException {
-
-
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        byte[] buffer = new byte[1024];
-        int len;
-
-        while ((len = csvFile.read(buffer)) > -1) {
-            baos.write(buffer, 0, len);
-        }
-
-
-        baos.flush();
-
-        String content = Utf8Helper.decodeStrictUtf8(baos.toByteArray(), "CSV");
+        byte[] bytes = IOUtils.toByteArray(new BOMInputStream(csvFile));
+        String content = Utf8Helper.decodeStrictUtf8(bytes, "CSV");
         String delimiter = guessDelimiter(content);
 
         return CSVFormat.DEFAULT

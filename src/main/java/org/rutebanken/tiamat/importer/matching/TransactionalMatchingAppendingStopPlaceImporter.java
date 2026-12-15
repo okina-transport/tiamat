@@ -15,6 +15,7 @@
 
 package org.rutebanken.tiamat.importer.matching;
 
+import org.apache.commons.lang3.StringUtils;
 import org.rutebanken.netex.model.StopPlace;
 import org.rutebanken.tiamat.exporter.params.TiamatVehicleModeStopPlacetypeMapping;
 import org.rutebanken.tiamat.geo.StopPlaceCentroidComputer;
@@ -201,6 +202,7 @@ public class TransactionalMatchingAppendingStopPlaceImporter {
                 boolean tariffZoneChanged = false;
                 boolean privateCodeChanged = false;
                 boolean publicCodeChanged = false;
+                boolean descriptionChanged = false;
                 boolean hasTransportModeChanged = updateTransportMode(incomingStopPlace, copy);
 
 
@@ -225,6 +227,13 @@ public class TransactionalMatchingAppendingStopPlaceImporter {
                     copy.setPublicCode(incomingStopPlace.getPublicCode());
                 }
 
+                if (incomingStopPlace.getDescription() != null
+                        && StringUtils.isNotBlank(incomingStopPlace.getDescription().getValue())
+                        && !incomingStopPlace.getDescription().equals(existingStopPlace.getDescription())) {
+                    descriptionChanged = true;
+                    copy.setDescription(incomingStopPlace.getDescription());
+                }
+
                 boolean quayChanged = quayMerger.mergeQuays(incomingStopPlace, copy, CREATE_NEW_QUAYS, importParams);
                 boolean centroidChanged = false;
 
@@ -242,7 +251,7 @@ public class TransactionalMatchingAppendingStopPlaceImporter {
 
                 boolean updateAlternativeName = alternativeNameMerger.updateSiteElementAlternativeName(incomingStopPlace, copy);
 
-                if (quayChanged || keyValuesChanged || centroidChanged || nameChanged || wheelChairChanged || tariffZoneChanged || privateCodeChanged || publicCodeChanged || hasTransportModeChanged || updateAlternativeName) {
+                if (quayChanged || keyValuesChanged || centroidChanged || nameChanged || wheelChairChanged || tariffZoneChanged || privateCodeChanged || publicCodeChanged || descriptionChanged || hasTransportModeChanged || updateAlternativeName) {
                     if (existingStopPlace.getParentSiteRef() != null && !existingStopPlace.isParentStopPlace()) {
                         org.rutebanken.tiamat.model.StopPlace existingParentStopPlace = stopPlaceRepository.findFirstByNetexIdOrderByVersionDesc(existingStopPlace.getParentSiteRef().getRef());
                         org.rutebanken.tiamat.model.StopPlace copyParentStopPlace = versionCreator.createCopy(existingParentStopPlace, org.rutebanken.tiamat.model.StopPlace.class);

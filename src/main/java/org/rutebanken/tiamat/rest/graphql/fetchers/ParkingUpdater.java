@@ -325,15 +325,15 @@ class ParkingUpdater implements DataFetcher<List<Parking>> {
                 for (ParkingArea pa : existingParkingAreasBeforePropertiesUpdate) {
                     boolean toKeep = true;
                     if (pa.getSpecificParkingAreaUsage().equals(SpecificParkingAreaUsageEnumeration.CARSHARE)) {
-                        if (updatedParking.isCarsharingAvailable()) {
-                            pa.setTotalCapacity(BigInteger.valueOf(newCarsharingCapacity));
-                        } else {
+                        if (Boolean.FALSE.equals(input.get(CARSHARING_AVAILABLE))) {
                             toKeep = false;
+                        } else if (updatedParking.isCarsharingAvailable()) {
+                            pa.setTotalCapacity(BigInteger.valueOf(newCarsharingCapacity));
                         }
                     } else if (pa.getSpecificParkingAreaUsage().equals(SpecificParkingAreaUsageEnumeration.DISABLED)) {
                         pa.setTotalCapacity(BigInteger.valueOf(newPmrCapacity));
                     } else if (pa.getSpecificParkingAreaUsage().equals(SpecificParkingAreaUsageEnumeration.CARPOOL)) {
-                        if (!updatedParking.isCarpoolingAvailable()) {
+                        if (Boolean.FALSE.equals(input.get(CARPOOLING_AVAILABLE))) {
                             toKeep = false;
                         }
                     } else if (pa.getSpecificParkingAreaUsage().equals(SpecificParkingAreaUsageEnumeration.NONE)) {
@@ -408,6 +408,8 @@ class ParkingUpdater implements DataFetcher<List<Parking>> {
             updatedParking.setParkingAreas(copiedParkingAreas);
         }
 
+        isUpdated |= removeAreasOfUncheckedServices(input, updatedParking);
+
         if (input.get(COVERED) != null) {
             CoveredEnumeration parkingCovered = get(input, COVERED);
             isUpdated = isUpdated || (!parkingCovered.equals(updatedParking.getCovered()));
@@ -415,9 +417,9 @@ class ParkingUpdater implements DataFetcher<List<Parking>> {
         }
 
         if (input.get(TYPE_OF_PARKING_REF) != null) {
-            TypeOfParkingRefEnumeration parkingTypeOfParkingRef = get(input, TYPE_OF_PARKING_REF);
-            isUpdated = isUpdated || (!parkingTypeOfParkingRef.value().equals(updatedParking.getParkingTypeRef()));
-            updatedParking.setTypeOfParkingRef(parkingTypeOfParkingRef.value());
+            String parkingTypeOfParkingRef = get(input, TYPE_OF_PARKING_REF);
+            isUpdated = isUpdated || (!parkingTypeOfParkingRef.equals(updatedParking.getParkingTypeRef()));
+            updatedParking.setTypeOfParkingRef(parkingTypeOfParkingRef);
         }
 
         if (input.get(OPERATOR) != null) {
@@ -467,6 +469,26 @@ class ParkingUpdater implements DataFetcher<List<Parking>> {
         isUpdated = isUpdated || groupOfEntitiesUpdated;
 
         return isUpdated;
+    }
+
+    private boolean removeAreasOfUncheckedServices(Map<String, Object> input, Parking updatedParking) {
+        Set<SpecificParkingAreaUsageEnumeration> removedUsages = new HashSet<>();
+        if (Boolean.FALSE.equals(input.get(CARPOOLING_AVAILABLE))) {
+            removedUsages.add(SpecificParkingAreaUsageEnumeration.CARPOOL);
+        }
+        if (Boolean.FALSE.equals(input.get(CARSHARING_AVAILABLE))) {
+            removedUsages.add(SpecificParkingAreaUsageEnumeration.CARSHARE);
+        }
+        List<ParkingArea> areas = updatedParking.getParkingAreas();
+        if (removedUsages.isEmpty() || areas == null
+                || areas.stream().noneMatch(pa -> removedUsages.contains(pa.getSpecificParkingAreaUsage()))) {
+            return false;
+        }
+        updatedParking.setParkingAreas(areas.stream()
+                .filter(pa -> !removedUsages.contains(pa.getSpecificParkingAreaUsage()))
+                .map(pa -> versionCreator.createCopy(pa, ParkingArea.class))
+                .collect(Collectors.toList()));
+        return true;
     }
 
     private boolean onlyNameKeyValuesOrGeometry(Map<String, Object> input) {
@@ -554,14 +576,25 @@ class ParkingUpdater implements DataFetcher<List<Parking>> {
 
         ParkingCapacity capacity = existing != null ? versionCreator.createCopy(existing, ParkingCapacity.class) : new ParkingCapacity();
         capacity.setParkingUserType(parkingUserType);
-        capacity.setParkingVehicleType(get(input, PARKING_VEHICLE_TYPE));
-        capacity.setParkingStayType(get(input, PARKING_STAY_TYPE));
-        capacity.setNumberOfSpaces(get(input, NUMBER_OF_SPACES));
-        capacity.setNumberOfSpacesWithRechargePoint(get(input, NUMBER_OF_SPACES_WITH_RECHARGE_POINT));
-        if (capacity.getNumberOfSpacesWithRechargePoint() != null && capacity.getNumberOfSpacesWithRechargePoint().compareTo(capacity.getNumberOfSpaces()) > 0) {
+        if (input.containsKey(PARKING_VEHICLE_TYPE)) {
+            capacity.setParkingVehicleType(get(input, PARKING_VEHICLE_TYPE));
+        }
+        if (input.containsKey(PARKING_STAY_TYPE)) {
+            capacity.setParkingStayType(get(input, PARKING_STAY_TYPE));
+        }
+        if (input.containsKey(NUMBER_OF_SPACES)) {
+            capacity.setNumberOfSpaces(get(input, NUMBER_OF_SPACES));
+        }
+        if (input.containsKey(NUMBER_OF_SPACES_WITH_RECHARGE_POINT)) {
+            capacity.setNumberOfSpacesWithRechargePoint(get(input, NUMBER_OF_SPACES_WITH_RECHARGE_POINT));
+        }
+        if (capacity.getNumberOfSpacesWithRechargePoint() != null && capacity.getNumberOfSpaces() != null
+                && capacity.getNumberOfSpacesWithRechargePoint().compareTo(capacity.getNumberOfSpaces()) > 0) {
             throw new IllegalArgumentException("Le nombre de places équipées de bornes de recharge ne peut pas être supérieur à la capacité totale");
         }
-        capacity.setNumberOfCarsharingSpaces(get(input, NUMBER_OF_CARSHARING_SPACES));
+        if (input.containsKey(NUMBER_OF_CARSHARING_SPACES)) {
+            capacity.setNumberOfCarsharingSpaces(get(input, NUMBER_OF_CARSHARING_SPACES));
+        }
         return capacity;
     }
 

@@ -15,13 +15,13 @@
 
 package org.rutebanken.tiamat.netex.mapping.mapper;
 
+import jakarta.xml.bind.JAXBElement;
 import ma.glasnost.orika.CustomMapper;
 import ma.glasnost.orika.MappingContext;
 import org.rutebanken.netex.model.*;
 import org.rutebanken.tiamat.model.PlaceEquipment;
 import org.springframework.stereotype.Component;
 
-import jakarta.xml.bind.JAXBElement;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -46,7 +46,9 @@ public class PlaceEquipmentMapper extends CustomMapper<PlaceEquipments_RelStruct
                             equipment instanceof WaitingRoomEquipment |
                             equipment instanceof CycleStorageEquipment |
                             equipment instanceof ShelterEquipment |
-                            equipment instanceof GeneralSign);
+                            equipment instanceof GeneralSign |
+                            equipment instanceof VehicleChargingEquipment |
+                            equipment instanceof RefuellingEquipment);
                 })
                 .map(jaxbElement -> (InstalledEquipment_VersionStructure)jaxbElement.getValue())
                 .collect(Collectors.toList());
@@ -70,7 +72,9 @@ public class PlaceEquipmentMapper extends CustomMapper<PlaceEquipments_RelStruct
                         equipment instanceof WaitingRoomEquipment |
                         equipment instanceof CycleStorageEquipment |
                         equipment instanceof ShelterEquipment |
-                        equipment instanceof GeneralSign))
+                        equipment instanceof GeneralSign |
+                        equipment instanceof VehicleChargingEquipment |
+                        equipment instanceof RefuellingEquipment))
                 .map(equipment -> {
                     if (equipment instanceof SanitaryEquipment) {
                         return objectFactory.createSanitaryEquipment((SanitaryEquipment) equipment);
@@ -84,6 +88,10 @@ public class PlaceEquipmentMapper extends CustomMapper<PlaceEquipments_RelStruct
                         return objectFactory.createShelterEquipment((ShelterEquipment) equipment);
                     } else if (equipment instanceof GeneralSign) {
                         return objectFactory.createGeneralSign((GeneralSign) equipment);
+                    } else if (equipment instanceof VehicleChargingEquipment) {
+                        return objectFactory.createVehicleChargingEquipment((VehicleChargingEquipment) equipment);
+                    } else if (equipment instanceof RefuellingEquipment) {
+                        return objectFactory.createRefuellingEquipment((RefuellingEquipment) equipment);
                     }
                     return null;
                 })

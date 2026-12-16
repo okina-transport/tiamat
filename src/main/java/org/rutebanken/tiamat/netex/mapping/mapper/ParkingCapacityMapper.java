@@ -26,7 +26,7 @@ public class ParkingCapacityMapper extends CustomMapper<ParkingCapacity, org.rut
         super.mapBtoA(tiamat, netex, context);
 
         if (StringUtils.isNotBlank(tiamat.getTransportTypeRef())) {
-            TransportTypeRefStructure ttrs = new TransportTypeRefStructure();
+            TransportTypeRefStructure ttrs = new TransportTypeRefStructure().withRef(tiamat.getTransportTypeRef()).withVersion("any");
             netex.withTransportTypeRef(netexObjectFactory.createTransportTypeRef(ttrs));
         }
 

@@ -55,7 +55,9 @@ public class TransactionalMergingParkingsImporter {
                     } catch (Exception e) {
                         throw new RuntimeException("Could not import parking " + parking, e);
                     }
-                    parkingsCreated.incrementAndGet();
+                    if (importedParking != null) {
+                        parkingsCreated.incrementAndGet();
+                    }
                     return importedParking;
                 })
                 .filter(Objects::nonNull)

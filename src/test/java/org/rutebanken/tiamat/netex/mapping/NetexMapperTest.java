@@ -604,7 +604,7 @@ public class NetexMapperTest extends TiamatIntegrationTest {
                 .withCardsAccepted("VISA", "MASTERCARD", "CB")
                 .withParkingReservation(org.rutebanken.netex.model.ParkingReservationEnumeration.REGISTRATION_REQUIRED)
                 .withTypesOfPaymentMethod(new TypeOfPaymentMethodRefs_RelStructure()
-                        .withTypeOfPaymentMethodRef(new TypeOfPaymentMethodRef().withRef("VISA")));
+                        .withTypeOfPaymentMethodRef(new TypeOfPaymentMethodRef().withRef("FR:TypeOfPaymentMethod:VISA").withVersionRef("1")));
 
         org.rutebanken.tiamat.model.Parking tiamatParking = netexMapper.mapToNetexModel(netexParking);
         netexMapper.parseToSetTypeOfPaymentMethods(netexParking, tiamatParking, java.util.Map.of());
@@ -613,7 +613,8 @@ public class NetexMapperTest extends TiamatIntegrationTest {
         assertThat(tiamatParking.getCardsAccepted()).containsExactly("VISA", "MASTERCARD", "CB");
         assertThat(tiamatParking.getParkingReservation()).isEqualTo(org.rutebanken.tiamat.model.ParkingReservationEnumeration.REGISTRATION_REQUIRED);
         assertThat(tiamatParking.getTypeOfPaymentMethods()).hasSize(1);
-        assertThat(tiamatParking.getTypeOfPaymentMethods().getFirst().getName().getValue()).isEqualTo("VISA");
+        assertThat(tiamatParking.getTypeOfPaymentMethods().getFirst().getNetexId()).isEqualTo("FR:TypeOfPaymentMethod:VISA");
+        assertThat(tiamatParking.getTypeOfPaymentMethods().getFirst().getName()).isNull();
 
         org.rutebanken.netex.model.Parking exported = netexMapper.mapToNetexModel(tiamatParking);
 

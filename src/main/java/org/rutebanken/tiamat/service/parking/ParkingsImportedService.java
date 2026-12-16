@@ -218,7 +218,7 @@ public class ParkingsImportedService {
         }
 
         if (!Objects.equals(updatedParking.isCarpoolingAvailable(), existingParking.isCarpoolingAvailable())) {
-            updatedParking.setCarpoolingAvailable(existingParking.isRechargingAvailable());
+            updatedParking.setCarpoolingAvailable(existingParking.isCarpoolingAvailable());
             isUpdated = true;
         }
 

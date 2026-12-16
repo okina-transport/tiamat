@@ -169,13 +169,12 @@ class ImportJobWorkerNetexParkingErrorsTest extends TiamatIntegrationTest {
     }
 
     @Test
-    void failsWhenNoParkingIsImported() throws IOException {
-        // the parking is valid but only the first general frame of the file is imported
+    void importsParkingsOfAllGeneralFrames() throws IOException {
         Job job = runNetexParkingImport("parkings_v1.2_parking_in_second_general_frame.xml");
 
-        assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
-        assertThat(job.getErrors()).containsExactly(JobError.error(AnalyzeImportErrorType.NO_DATA_IMPORTED));
-        assertThat(parkingRepository.count()).isZero();
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FINISHED);
+        assertThat(job.getErrors()).isNullOrEmpty();
+        assertThat(parkingRepository.count()).isEqualTo(1);
     }
 
     @Test
@@ -226,6 +225,7 @@ class ImportJobWorkerNetexParkingErrorsTest extends TiamatIntegrationTest {
 
         assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
         assertThat(job.getErrors()).containsExactly(
+                missingField("ResponsibilitySetRef", "Parking", "FR:75056:Parking:1:LOC", "15"),
                 missingField("Name", "Parking", "FR:75056:Parking:1:LOC", "15"),
                 missingField("Centroid/Location/Longitude", "Parking", "FR:75056:Parking:1:LOC", "15"),
                 missingField("Centroid/Location/Latitude", "Parking", "FR:75056:Parking:1:LOC", "15"),
@@ -234,7 +234,9 @@ class ImportJobWorkerNetexParkingErrorsTest extends TiamatIntegrationTest {
                 missingField("ParkingLayout", "Parking", "FR:75056:Parking:1:LOC", "15"),
                 missingField("TotalCapacity", "Parking", "FR:75056:Parking:1:LOC", "15"),
                 missingField("ParkingPaymentProcess", "Parking", "FR:75056:Parking:1:LOC", "15"),
+                missingField("PaymentMethods", "Parking", "FR:75056:Parking:1:LOC", "15"),
                 missingField("PostalAddress/PostalRegion", "Parking", "FR:75056:Parking:1:LOC", "15"),
+                missingField("ValidityConditions", "Parking", "FR:75056:Parking:1:LOC", "15"),
                 missingField("ParkingVehicleTypes", "ParkingProperties", "MOBIITI:ParkingProperties:1", "38"),
                 missingField("MaximumHeight", "ParkingArea", "MOBIITI:ParkingArea:1:LOC", "49"));
     }

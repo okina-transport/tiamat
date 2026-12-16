@@ -22,7 +22,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import javax.inject.Inject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -113,6 +112,10 @@ public class SiteElementMapper {
 
                 isUpdated = true;
             }
+        }
+
+        if (siteElement instanceof Parking parking && parking.getPlaceEquipments() != null) {
+            return placeEquipmentMapper.merge(input, parking.getPlaceEquipments()) || isUpdated;
         }
 
         Optional<PlaceEquipment> placeEquipment = placeEquipmentMapper.map(input);

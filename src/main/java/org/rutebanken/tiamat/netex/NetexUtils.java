@@ -7,7 +7,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.math.BigInteger;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -105,9 +110,59 @@ public class NetexUtils {
         logger.info("Publication delivery contains site frame created at {}", netexGeneralFrame.getCreated());
         responseGeneralFrame.withId(requestId + "-response").withVersion("1");
 
+        List<GeneralFrame> generalFrames = getFrames(GeneralFrame.class, publicationDeliveryStructure);
+        if (generalFrames.size() > 1 && generalFrames.stream().anyMatch(NetexUtils::containsParking)) {
+            return generalFrames.stream()
+                    .filter(publicationDeliveryHelper::hasGeneralFrame)
+                    .flatMap(generalFrame -> generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().stream())
+                    .collect(Collectors.toList());
+        }
+
         if (publicationDeliveryHelper.hasGeneralFrame(netexGeneralFrame)) {
             return netexGeneralFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity();
         }
         return null;
+    }
+
+    private static boolean containsParking(GeneralFrame generalFrame) {
+        return generalFrame.getMembers() != null && generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().stream()
+                .anyMatch(member -> member.getValue() instanceof Parking);
+    }
+
+    public static <T> List<T> getMembersInstanceOf(Class<T> clazz, List<JAXBElement<? extends EntityStructure>> members) {
+        return members.stream()
+                .map(JAXBElement::getValue)
+                .filter(clazz::isInstance)
+                .map(clazz::cast)
+                .collect(Collectors.toList());
+    }
+
+    public static final ZoneId FRENCH_PROFILE_ZONE_ID = ZoneId.of("Europe/Paris");
+
+    public static Instant toInstant(LocalDateTime localDateTime) {
+        return localDateTime == null ? null : localDateTime.atZone(FRENCH_PROFILE_ZONE_ID).toInstant();
+    }
+
+    public static LocalDateTime toLocalDateTime(Instant instant) {
+        return instant == null ? null : LocalDateTime.ofInstant(instant, FRENCH_PROFILE_ZONE_ID);
+    }
+
+    public static <T extends ParkingArea_VersionStructure> T copyParkingArea(ParkingArea_VersionStructure source, T target) {
+        Class<?> clazz = ParkingArea_VersionStructure.class;
+        while (clazz != null && clazz != Object.class) {
+            for (Field field : clazz.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers())) {
+                    continue;
+                }
+                try {
+                    field.setAccessible(true);
+                    field.set(target, field.get(source));
+                } catch (IllegalAccessException e) {
+                    throw new IllegalStateException("Impossible de copier le champ " + field.getName() + " de la ParkingArea " + source.getId(), e);
+                }
+            }
+            clazz = clazz.getSuperclass();
+        }
+        return target;
     }
 }

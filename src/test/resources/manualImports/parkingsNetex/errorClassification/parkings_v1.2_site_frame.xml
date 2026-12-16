@@ -8,7 +8,7 @@
             <parkings>
                 <Parking changed="2024-04-03T13:18:04.368" created="2024-04-03T12:13:43.094"
                          id="FR:40088:Parking:327:LOC"
-                         modification="new" version="2">
+                         modification="new" version="2"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:1" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>imported-name</Key>

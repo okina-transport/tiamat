@@ -98,10 +98,14 @@ public class ParkingVersionedSaverService {
         } else {
             generateParkingNetexId(newVersion);
             newVersion.setCreated(Instant.now());
+            newVersion.getVehicleEntrances().forEach(versionIncrementor::initiateOrIncrement);
+            newVersion.getPassengerEntrances().forEach(versionIncrementor::initiateOrIncrement);
         }
 
 
-        newVersion.setValidBetween(null);
+        if (newVersion.getValidBetween() == null && existing != null) {
+            newVersion.setValidBetween(existing.getValidBetween());
+        }
         versionIncrementor.initiateOrIncrement(newVersion);
         accessibilityAssessmentVersionResolver.resolveVersions(newVersion);
         Map<String, ParkingProperties> incrementedParkingPropertiesByNetexId = new HashMap<>();

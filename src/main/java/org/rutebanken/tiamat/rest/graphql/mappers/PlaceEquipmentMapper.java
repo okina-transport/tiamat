@@ -19,9 +19,13 @@ import org.rutebanken.tiamat.model.*;
 import org.springframework.stereotype.Component;
 
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.*;
 import static org.rutebanken.tiamat.rest.graphql.mappers.EmbeddableMultilingualStringMapper.getEmbeddableString;
@@ -117,5 +121,71 @@ public class PlaceEquipmentMapper {
             return Optional.of(equipments);
         }
         return Optional.empty();
+    }
+
+    @SuppressWarnings("unchecked")
+    public boolean merge(Map input, PlaceEquipment existing) {
+        if (input.get(PLACE_EQUIPMENTS) == null) {
+            return false;
+        }
+        Map<String, Object> equipmentInput = (Map<String, Object>) input.get(PLACE_EQUIPMENTS);
+
+        mergeType(equipmentInput, SANITARY_EQUIPMENT, existing, SanitaryEquipment.class, SanitaryEquipment::new, (item, equipment) -> {
+            setIfPresent(item, NUMBER_OF_TOILETS, v -> equipment.setNumberOfToilets((BigInteger) v));
+            setIfPresent(item, GENDER, v -> equipment.setGender((GenderLimitationEnumeration) v));
+        });
+        mergeType(equipmentInput, SHELTER_EQUIPMENT, existing, ShelterEquipment.class, ShelterEquipment::new, (item, equipment) -> {
+            setIfPresent(item, ENCLOSED, v -> equipment.setEnclosed((Boolean) v));
+            setIfPresent(item, SEATS, v -> equipment.setSeats((BigInteger) v));
+            setIfPresent(item, STEP_FREE, v -> equipment.setStepFree((Boolean) v));
+        });
+        mergeType(equipmentInput, CYCLE_STORAGE_EQUIPMENT, existing, CycleStorageEquipment.class, CycleStorageEquipment::new, (item, equipment) -> {
+            setIfPresent(item, NUMBER_OF_SPACES, v -> equipment.setNumberOfSpaces((BigInteger) v));
+            setIfPresent(item, CYCLE_STORAGE_TYPE, v -> equipment.setCycleStorageType((CycleStorageEnumeration) v));
+        });
+        mergeType(equipmentInput, WAITING_ROOM_EQUIPMENT, existing, WaitingRoomEquipment.class, WaitingRoomEquipment::new, (item, equipment) -> {
+            setIfPresent(item, SEATS, v -> equipment.setSeats((BigInteger) v));
+            setIfPresent(item, HEATED, v -> equipment.setHeated((Boolean) v));
+            setIfPresent(item, STEP_FREE, v -> equipment.setStepFree((Boolean) v));
+        });
+        mergeType(equipmentInput, TICKETING_EQUIPMENT, existing, TicketingEquipment.class, TicketingEquipment::new, (item, equipment) -> {
+            setIfPresent(item, TICKET_OFFICE, v -> equipment.setTicketOffice((Boolean) v));
+            setIfPresent(item, TICKET_MACHINES, v -> equipment.setTicketMachines((Boolean) v));
+            setIfPresent(item, NUMBER_OF_MACHINES, v -> equipment.setNumberOfMachines((BigInteger) v));
+        });
+        mergeType(equipmentInput, GENERAL_SIGN, existing, GeneralSign.class, GeneralSign::new, (item, equipment) -> {
+            setIfPresent(item, PRIVATE_CODE, v -> equipment.setPrivateCode(getPrivateCodeStructure((Map) v)));
+            setIfPresent(item, CONTENT, v -> equipment.setContent(getEmbeddableString((Map) v)));
+            setIfPresent(item, SIGN_CONTENT_TYPE, v -> equipment.setSignContentType((SignContentEnumeration) v));
+        });
+        return true;
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T extends InstalledEquipment_VersionStructure> void mergeType(Map<String, Object> equipmentInput, String key, PlaceEquipment existing,
+                                                                           Class<T> type, Supplier<T> factory, BiConsumer<Map<String, Object>, T> applier) {
+        List<Map<String, Object>> items = (List<Map<String, Object>>) equipmentInput.get(key);
+        if (items == null) {
+            return;
+        }
+        List<T> existingOfType = new ArrayList<>();
+        existing.getInstalledEquipment().stream().filter(type::isInstance).map(type::cast).forEach(existingOfType::add);
+
+        for (int i = 0; i < items.size(); i++) {
+            T equipment = i < existingOfType.size() ? existingOfType.get(i) : factory.get();
+            applier.accept(items.get(i), equipment);
+            if (i >= existingOfType.size()) {
+                existing.getInstalledEquipment().add(equipment);
+            }
+        }
+        for (int i = items.size(); i < existingOfType.size(); i++) {
+            existing.getInstalledEquipment().remove(existingOfType.get(i));
+        }
+    }
+
+    private static void setIfPresent(Map<String, Object> item, String key, Consumer<Object> setter) {
+        if (item.containsKey(key)) {
+            setter.accept(item.get(key));
+        }
     }
 }

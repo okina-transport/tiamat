@@ -18,51 +18,53 @@ package org.rutebanken.tiamat.netex.mapping.mapper;
 import ma.glasnost.orika.CustomMapper;
 import ma.glasnost.orika.MappingContext;
 import org.apache.commons.lang3.StringUtils;
+import org.rutebanken.netex.model.CountryRef;
+import org.rutebanken.netex.model.IanaCountryTldEnumeration;
 import org.rutebanken.netex.model.MultilingualString;
 import org.rutebanken.netex.model.PostalAddress;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public class PostalAddressMapper extends CustomMapper<PostalAddress, org.rutebanken.tiamat.model.PostalAddress> {
 
-    private static final Logger logger = LoggerFactory.getLogger(PostalAddressMapper.class);
-
     @Override
     public void mapAtoB(PostalAddress netexPostalAddress, org.rutebanken.tiamat.model.PostalAddress tiamatPostalAddress, MappingContext context) {
-        try{
-            super.mapAtoB(netexPostalAddress, tiamatPostalAddress, context);
-            if (netexPostalAddress.getTown() != null){
-                tiamatPostalAddress.setTown(netexPostalAddress.getTown().getValue());
-            }
-
-            if (netexPostalAddress.getStreet() != null){
-                tiamatPostalAddress.setStreet(netexPostalAddress.getStreet().getValue());
-            }
-        }catch(Exception e){
-            logger.error("Can't map to tiamat postalAddress for object:" + netexPostalAddress.getId());
+        super.mapAtoB(netexPostalAddress, tiamatPostalAddress, context);
+        tiamatPostalAddress.setTown(valueOf(netexPostalAddress.getTown()));
+        tiamatPostalAddress.setStreet(valueOf(netexPostalAddress.getStreet()));
+        tiamatPostalAddress.setAddressLine2(valueOf(netexPostalAddress.getAddressLine2()));
+        tiamatPostalAddress.setBuildingName(valueOf(netexPostalAddress.getBuildingName()));
+        tiamatPostalAddress.setSuburb(valueOf(netexPostalAddress.getSuburb()));
+        tiamatPostalAddress.setCountryName(valueOf(netexPostalAddress.getCountryName()));
+        if (netexPostalAddress.getCountryRef() != null) {
+            tiamatPostalAddress.setCountryRef(netexPostalAddress.getCountryRef().getRef() != null ?
+                    netexPostalAddress.getCountryRef().getRef().value() : netexPostalAddress.getCountryRef().getValue());
         }
     }
 
     @Override
     public void mapBtoA(org.rutebanken.tiamat.model.PostalAddress tiamatPostalAddress, PostalAddress netexPostalAddress, MappingContext context) {
-        try {
-            super.mapBtoA(tiamatPostalAddress, netexPostalAddress, context);
-
-            if (StringUtils.isNotEmpty(tiamatPostalAddress.getStreet())){
-                MultilingualString stretMultiLing = new MultilingualString();
-                stretMultiLing.setValue(tiamatPostalAddress.getStreet());
-                netexPostalAddress.setStreet(stretMultiLing);
+        super.mapBtoA(tiamatPostalAddress, netexPostalAddress, context);
+        netexPostalAddress.setStreet(multilingual(tiamatPostalAddress.getStreet()));
+        netexPostalAddress.setTown(multilingual(tiamatPostalAddress.getTown()));
+        netexPostalAddress.setAddressLine2(multilingual(tiamatPostalAddress.getAddressLine2()));
+        netexPostalAddress.setBuildingName(multilingual(tiamatPostalAddress.getBuildingName()));
+        netexPostalAddress.setSuburb(multilingual(tiamatPostalAddress.getSuburb()));
+        netexPostalAddress.setCountryName(multilingual(tiamatPostalAddress.getCountryName()));
+        if (StringUtils.isNotBlank(tiamatPostalAddress.getCountryRef())) {
+            CountryRef countryRef = new CountryRef();
+            try {
+                countryRef.setRef(IanaCountryTldEnumeration.fromValue(tiamatPostalAddress.getCountryRef()));
+            } catch (IllegalArgumentException e) {
+                countryRef.setValue(tiamatPostalAddress.getCountryRef());
             }
-
-            if (StringUtils.isNotEmpty(tiamatPostalAddress.getTown())){
-                MultilingualString townMultiLing = new MultilingualString();
-                townMultiLing.setValue(tiamatPostalAddress.getTown());
-                netexPostalAddress.setTown(townMultiLing);
-            }
-
-        }catch(Exception e){
-            logger.error("Can't map to netex postalAddress for object:" + tiamatPostalAddress.getId());
-            logger.error(e.getMessage());
+            netexPostalAddress.setCountryRef(countryRef);
         }
+    }
+
+    private static String valueOf(MultilingualString multilingualString) {
+        return multilingualString == null ? null : StringUtils.trimToNull(multilingualString.getValue());
+    }
+
+    private static MultilingualString multilingual(String value) {
+        return StringUtils.isBlank(value) ? null : new MultilingualString().withValue(value);
     }
 }

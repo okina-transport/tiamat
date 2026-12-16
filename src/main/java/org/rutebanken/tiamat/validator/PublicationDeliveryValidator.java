@@ -6,11 +6,13 @@ import org.jetbrains.annotations.NotNull;
 import org.rutebanken.netex.model.*;
 import org.rutebanken.tiamat.general.ImportErrorLimit;
 import org.rutebanken.tiamat.netex.NetexConstants;
+import org.rutebanken.tiamat.netex.NetexUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.Errors;
 import org.springframework.validation.Validator;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
 import static org.rutebanken.tiamat.config.Messages.*;
 import static org.springframework.validation.ValidationUtils.rejectIfEmptyOrWhitespace;
@@ -19,6 +21,8 @@ import static org.springframework.validation.ValidationUtils.rejectIfEmptyOrWhit
 public class PublicationDeliveryValidator implements Validator {
 
     public static final int MAXIMUM_PARKING_DEPTH = 3;
+
+    private static final Pattern SIRET_PATTERN = Pattern.compile("^\\d{14}$");
 
     private final ParkingValidator parkingValidator;
     private final PointOfInterestValidator pointOfInterestValidator;
@@ -36,14 +40,18 @@ public class PublicationDeliveryValidator implements Validator {
     @Override
     public void validate(@NotNull Object target, @NotNull Errors errors) {
         var publicationDelivery = (PublicationDeliveryStructure) target;
+        ParkingFrameReferences references = ParkingFrameReferences.of(NetexUtils.getFrames(GeneralFrame.class, publicationDelivery).stream()
+                .filter(generalFrame -> generalFrame.getMembers() != null)
+                .flatMap(generalFrame -> generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().stream())
+                .toList());
         errors.pushNestedPath("dataObjects");
         for (int i = 0; i < publicationDelivery.getDataObjects().getCompositeFrameOrCommonFrame().size(); i++) {
             var frame = publicationDelivery.getDataObjects().getCompositeFrameOrCommonFrame().get(i);
             errors.pushNestedPath(String.format("compositeFrameOrCommonFrame[%d].value", i));
             if (frame.getValue() instanceof CompositeFrame compositeFrame) {
-                validateCompositeFrame(compositeFrame, errors);
+                validateCompositeFrame(compositeFrame, references, errors);
             } else {
-                validateFrame(frame.getValue(), errors);
+                validateFrame(frame.getValue(), references, errors);
             }
             errors.popNestedPath();
             if (ImportErrorLimit.isExceeded(errors.getErrorCount())) {
@@ -53,14 +61,14 @@ public class PublicationDeliveryValidator implements Validator {
         errors.popNestedPath();
     }
 
-    private void validateCompositeFrame(@NotNull CompositeFrame compositeFrame, @NotNull Errors errors) {
+    private void validateCompositeFrame(@NotNull CompositeFrame compositeFrame, @NotNull ParkingFrameReferences references, @NotNull Errors errors) {
         if (compositeFrame.getFrames() == null) {
             return;
         }
         errors.pushNestedPath("frames");
         for (int i = 0; i < compositeFrame.getFrames().getCommonFrame().size(); i++) {
             errors.pushNestedPath(String.format("commonFrame[%d].value", i));
-            validateFrame(compositeFrame.getFrames().getCommonFrame().get(i).getValue(), errors);
+            validateFrame(compositeFrame.getFrames().getCommonFrame().get(i).getValue(), references, errors);
             errors.popNestedPath();
             if (ImportErrorLimit.isExceeded(errors.getErrorCount())) {
                 break;
@@ -69,16 +77,16 @@ public class PublicationDeliveryValidator implements Validator {
         errors.popNestedPath();
     }
 
-    private void validateFrame(Common_VersionFrameStructure frame, @NotNull Errors errors) {
+    private void validateFrame(Common_VersionFrameStructure frame, @NotNull ParkingFrameReferences references, @NotNull Errors errors) {
         if (frame instanceof GeneralFrame generalFrame) {
-            validateGeneralFrame(generalFrame, errors);
+            validateGeneralFrame(generalFrame, references, errors);
         } else if (frame instanceof SiteFrame siteFrame) {
             validatePointsOfInterest(siteFrame, errors);
             validateSiteFrameParkings(siteFrame, errors);
         }
     }
 
-    private void validateGeneralFrame(@NotNull GeneralFrame generalFrame, @NotNull Errors errors) {
+    private void validateGeneralFrame(@NotNull GeneralFrame generalFrame, @NotNull ParkingFrameReferences references, @NotNull Errors errors) {
         if (generalFrame.getMembers() == null || CollectionUtils.isEmpty(generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity())) {
             return;
         }
@@ -97,10 +105,11 @@ public class PublicationDeliveryValidator implements Validator {
                     ".value", j));
             if (entity.getValue() instanceof Parking parking) {
                 parkings.add(parking);
-                parkingValidator.validate(parking, errors);
-            } else if (entity.getValue() instanceof GeneralOrganisation || entity.getValue() instanceof Organisation) {
-                rejectIfEmptyOrWhitespace(errors, "companyNumber", VALIDATION_COMPANY_NUMBER_REQUIRED,
-                        new Object[]{entity.getValue().getId()});
+                parkingValidator.validate(parking, references, errors);
+            } else if (entity.getValue() instanceof Organisation_VersionStructure organisation) {
+                validateOrganisation(organisation, errors);
+            } else if (entity.getValue() instanceof ResponsibilitySet responsibilitySet) {
+                validateResponsibilitySet(responsibilitySet, references, errors);
             } else if (entity.getValue() instanceof SiteComponent_VersionStructure siteComponent) {
                 rejectIfEmptyOrWhitespace(errors, "siteRef.ref", VALIDATION_SITE_REF_REQUIRED,
                         new Object[]{siteComponent.getSiteRef()});
@@ -125,7 +134,7 @@ public class PublicationDeliveryValidator implements Validator {
         var parkings = siteFrame.getParkings().getParking();
         for (int j = 0; j < parkings.size(); j++) {
             errors.pushNestedPath(String.format("parking[%d]", j));
-            parkingValidator.validate(parkings.get(j), errors);
+            parkingValidator.validate(parkings.get(j), null, errors);
             errors.popNestedPath(); // parking[%d]
             if (ImportErrorLimit.isExceeded(errors.getErrorCount())) {
                 // too many errors: the other parkings are not checked
@@ -195,7 +204,7 @@ public class PublicationDeliveryValidator implements Validator {
     private void validateTypeOfFrameRef(@NotNull GeneralFrame generalFrame, @NotNull Errors errors) {
         String tofRef = generalFrame.getTypeOfFrameRef() != null ? generalFrame.getTypeOfFrameRef().getRef() : null;
         if (StringUtils.isNotBlank(tofRef)) {
-            if (!StringUtils.equals(NetexConstants.NETEX_PARKING_TOF_ID, tofRef)) {
+            if (!StringUtils.equals(NetexConstants.NETEX_PARKING_TOF_ID, StringUtils.removeEnd(tofRef, ":"))) {
                 errors.rejectValue("typeOfFrameRef.ref", VALIDATION_TOF_REF_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_ID, generalFrame.getId(), tofRef}, null);
             }
             return;
@@ -215,9 +224,43 @@ public class PublicationDeliveryValidator implements Validator {
         if (tof.getName() == null || !StringUtils.equals(NetexConstants.NETEX_PARKING_TOF_NAME, tof.getName().getValue())) {
             errors.rejectValue("name.value", VALIDATION_TOF_NAME_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_NAME, tof.getId()}, null);
         }
-        if (tof.getDescription() == null || !StringUtils.equals(NetexConstants.NETEX_PARKING_TOF_DESCRIPTION, tof.getDescription().getValue())) {
+        if (tof.getDescription() == null || !StringUtils.equalsAny(tof.getDescription().getValue(),
+                NetexConstants.NETEX_PARKING_TOF_DESCRIPTION, NetexConstants.NETEX_PARKING_TOF_LEGACY_DESCRIPTION)) {
             errors.rejectValue("description.value", VALIDATION_TOF_DESCRIPTION_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_DESCRIPTION, tof.getId()}, null);
         }
     }
 
+
+    private void validateOrganisation(@NotNull Organisation_VersionStructure organisation, @NotNull Errors errors) {
+        Object[] args = {organisation.getId()};
+        if (StringUtils.isBlank(organisation.getCompanyNumber())) {
+            errors.rejectValue("companyNumber", VALIDATION_COMPANY_NUMBER_REQUIRED, args, null);
+        } else if (!SIRET_PATTERN.matcher(organisation.getCompanyNumber().trim()).matches()) {
+            errors.rejectValue("companyNumber", VALIDATION_COMPANY_NUMBER_INVALID, new Object[]{organisation.getId(), organisation.getCompanyNumber()}, null);
+        }
+        if (CollectionUtils.isEmpty(organisation.getOrganisationType())) {
+            errors.rejectValue("organisationType", VALIDATION_ORGANISATION_TYPE_REQUIRED, args, null);
+        }
+    }
+
+    private void validateResponsibilitySet(@NotNull ResponsibilitySet responsibilitySet, @NotNull ParkingFrameReferences references, @NotNull Errors errors) {
+        if (responsibilitySet.getRoles() == null || CollectionUtils.isEmpty(responsibilitySet.getRoles().getResponsibilityRoleAssignment())) {
+            errors.rejectValue("roles", VALIDATION_RESPONSIBILITY_ROLES_REQUIRED, new Object[]{responsibilitySet.getId()}, null);
+            return;
+        }
+        for (var role : responsibilitySet.getRoles().getResponsibilityRoleAssignment()) {
+            var typeOfResponsibilityRoleRef = role.getTypeOfResponsibilityRoleRef();
+            if (typeOfResponsibilityRoleRef != null && StringUtils.isNotBlank(typeOfResponsibilityRoleRef.getRef())
+                    && StringUtils.isBlank(typeOfResponsibilityRoleRef.getVersionRef())
+                    && !references.typesOfResponsibilityRole().contains(typeOfResponsibilityRoleRef.getRef())) {
+                errors.reject(VALIDATION_UNKNOWN_REFERENCE, new Object[]{responsibilitySet.getId(), typeOfResponsibilityRoleRef.getRef()}, null);
+            }
+            var organisationRef = role.getResponsibleOrganisationRef();
+            if (organisationRef != null && StringUtils.isNotBlank(organisationRef.getRef())
+                    && StringUtils.isBlank(organisationRef.getVersionRef())
+                    && !references.organisations().contains(organisationRef.getRef())) {
+                errors.reject(VALIDATION_UNKNOWN_REFERENCE, new Object[]{responsibilitySet.getId(), organisationRef.getRef()}, null);
+            }
+        }
+    }
 }

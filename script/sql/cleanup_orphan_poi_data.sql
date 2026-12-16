@@ -45,6 +45,9 @@ WHERE day_type_id IN (SELECT day_type_id FROM temp_day_type_ids);
 DELETE FROM day_type_days_of_week
 WHERE day_type_id IN (SELECT day_type_id FROM temp_day_type_ids);
 
+DELETE FROM day_type_additional_properties
+WHERE day_type_id IN (SELECT day_type_id FROM temp_day_type_ids);
+
 DELETE FROM day_type
 WHERE id IN (SELECT day_type_id FROM temp_day_type_ids);
 

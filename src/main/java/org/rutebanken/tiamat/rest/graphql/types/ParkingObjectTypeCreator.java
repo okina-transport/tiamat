@@ -25,28 +25,12 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-
 import static graphql.Scalars.GraphQLBoolean;
 import static graphql.Scalars.GraphQLString;
 import static graphql.scalars.ExtendedScalars.GraphQLBigInteger;
 import static graphql.schema.GraphQLFieldDefinition.newFieldDefinition;
 import static graphql.schema.GraphQLObjectType.newObject;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.CARPOOLING_AVAILABLE;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.CARSHARING_AVAILABLE;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.COVERED;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.OUTPUT_TYPE_PARKING;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.PARENT_SITE_REF;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.PARKING_AREAS;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.PARKING_LAYOUT;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.PARKING_PAYMENT_PROCESS;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.PARKING_PROPERTIES;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.PARKING_TYPE;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.PARKING_VEHICLE_TYPES;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.PRINCIPAL_CAPACITY;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.RECHARGING_AVAILABLE;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.SECURE;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.TOTAL_CAPACITY;
-import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.TYPE_OF_PARKING_REF;
+import static org.rutebanken.tiamat.rest.graphql.GraphQLNames.*;
 import static org.rutebanken.tiamat.rest.graphql.types.CustomGraphQLTypes.*;
 
 @Component
@@ -75,7 +59,7 @@ public class ParkingObjectTypeCreator {
                         .type(GraphQLBoolean))
                 .field(newFieldDefinition()
                         .name(TYPE_OF_PARKING_REF)
-                        .type(typeOfParkingRefEnumeration))
+                        .type(GraphQLString))
                 .field(newFieldDefinition()
                         .name(PARKING_LAYOUT)
                         .type(parkingLayoutEnum))

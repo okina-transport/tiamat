@@ -53,7 +53,6 @@ public class MergingParkingImporter {
 
     private final ParkingAreasVersionedSaverService parkingAreasVersionedSaverService;
 
-    private final ParkingBaysVersionedSaverService parkingBaysVersionedSaverService;
 
     private final ParkingPlaceEquipmentsVersionedSaverService parkingPlaceEquipmentsVersionedSaverService;
 
@@ -83,7 +82,7 @@ public class MergingParkingImporter {
                                   ParkingPlaceEquipmentsVersionedSaverService parkingPlaceEquipmentsVersionedSaverService,
                                   ParkingInstalledEquipmentsVersionedSaverService parkingInstalledEquipmentsVersionedSaverService, ParkingEntranceVersionedSaverService parkingEntranceVersionedSaverService,
                                   VersionCreator versionCreator,
-                                  MergingUtils mergingUtils, AccessibilityAssessmentRepository accessibilityAssessmentRepository, ParkingBaysVersionedSaverService parkingBaysVersionedSaverService, ParkingRepository parkingRepository) {
+                                  MergingUtils mergingUtils, AccessibilityAssessmentRepository accessibilityAssessmentRepository, ParkingRepository parkingRepository) {
         this.parkingFromOriginalIdFinder = parkingFromOriginalIdFinder;
         this.nearbyParkingFinder = nearbyParkingFinder;
         this.referenceResolver = referenceResolver;
@@ -96,7 +95,6 @@ public class MergingParkingImporter {
         this.parkingEntranceVersionedSaverService = parkingEntranceVersionedSaverService;
         this.versionCreator = versionCreator;
         this.mergingUtils = mergingUtils;
-        this.parkingBaysVersionedSaverService = parkingBaysVersionedSaverService;
         this.parkingRepository = parkingRepository;
     }
 
@@ -187,35 +185,9 @@ public class MergingParkingImporter {
 
         boolean keyValuesChanged = mergingUtils.updateKeyValues(copyParking, incomingParking, netexId);
 
-        boolean nameChanged = mergingUtils.updateProperty(copyParking.getName(), incomingParking.getName(), copyParking::setName, "name", netexId);
-        boolean centroidChanged = mergingUtils.updateProperty(copyParking.getCentroid(), incomingParking.getCentroid(), copyParking::setCentroid, "centroid", netexId);
-        boolean allAreasWheelchairAccessibleChanged = mergingUtils.updateProperty(copyParking.isAllAreasWheelchairAccessible(), incomingParking.isAllAreasWheelchairAccessible(), copyParking::setAllAreasWheelchairAccessible, "all areas weelchair accessible", netexId);
-        boolean typeChanged = mergingUtils.updateProperty(copyParking.getParkingType(), incomingParking.getParkingType(), copyParking::setParkingType, "type", netexId);
-        boolean operatorChanged = mergingUtils.updateProperty(copyParking.getOperator(), incomingParking.getOperator(), copyParking::setOperator, "operator", netexId);
+        boolean fieldsChanged = replaceNetexFields(copyParking, incomingParking, netexId);
         boolean hasPostalAddressChanged = updatePostalAddress(copyParking, incomingParking);
 
-        boolean vehicleType = false;
-        if (!copyParking.getParkingVehicleTypes().containsAll(incomingParking.getParkingVehicleTypes()) ||
-                        !incomingParking.getParkingVehicleTypes().containsAll(copyParking.getParkingVehicleTypes()) ) {
-
-            copyParking.getParkingVehicleTypes().clear();
-            copyParking.getParkingVehicleTypes().addAll(incomingParking.getParkingVehicleTypes());
-            logger.info("Updated parking vehicle types to {} for parking {}", copyParking.getParkingVehicleTypes(), copyParking);
-            vehicleType = true;
-        }
-
-        boolean totalCapacityChanged = mergingUtils.updateProperty(copyParking.getTotalCapacity(), incomingParking.getTotalCapacity(), copyParking::setTotalCapacity, "total capacity", netexId);
-        boolean paymentProcessChanged = mergingUtils.updateProperty(copyParking.getParkingPaymentProcess(), incomingParking.getParkingPaymentProcess(), copyParking::setParkingPaymentProcess, "payment process", netexId);
-        boolean rechargingAvailableChanged = mergingUtils.updateProperty(copyParking.isRechargingAvailable(), incomingParking.isRechargingAvailable(), copyParking::setRechargingAvailable, "recharging available", netexId);
-        boolean bookingUrlChanged = mergingUtils.updateProperty(copyParking.getBookingUrl(), incomingParking.getBookingUrl(), copyParking::setBookingUrl, "booking url", netexId);
-        boolean urlChanged = mergingUtils.updateProperty(copyParking.getUrl(), incomingParking.getUrl(), copyParking::setUrl, "url", netexId);
-        boolean parkingReservationChanged = mergingUtils.updateProperty(copyParking.getParkingReservation(), incomingParking.getParkingReservation(), copyParking::setParkingReservation, "parking reservation", netexId);
-        boolean cardsAcceptedChanged = false;
-        if (!new HashSet<>(incomingParking.getCardsAccepted()).equals(new HashSet<>(copyParking.getCardsAccepted()))) {
-            copyParking.setCardsAccepted(incomingParking.getCardsAccepted());
-            logger.info("Updated cards accepted to {} for parking {}", copyParking.getCardsAccepted(), copyParking);
-            cardsAcceptedChanged = true;
-        }
         boolean availabilityConditionsChanged = updateAvailabilityConditions(copyParking, incomingParking);
         boolean typeOfPaymentMethodsChanged = updateTypeOfPaymentMethods(copyParking, incomingParking);
 
@@ -249,21 +221,14 @@ public class MergingParkingImporter {
 
             for (ParkingArea area : incomingParking.getParkingAreas()) {
                 copyParkingAreas.add(parkingAreasVersionedSaverService.saveNewVersion(area));
-                if (area.getBays() != null || !area.getBays().isEmpty()) {
-                    List<ParkingBay> copyParkingBays = new ArrayList<>();
-                    for (ParkingBay bay : area.getBays()) {
-                        copyParkingBays.add(parkingBaysVersionedSaverService.saveNewVersion(bay));
-                    }
-                    if (!copyParkingBays.isEmpty()) {
-                        area.getBays().clear();
-                        area.getBays().addAll(copyParkingBays);
-                    }
-                }
             }
             copyParking.getParkingAreas().addAll(copyParkingAreas);
             logger.info("Updated areas to {} for parking {}", copyParking.getParkingAreas(), copyParking);
             areasChanged = true;
         }
+
+        boolean transportTypesChanged = updateTransportTypes(copyParking, incomingParking);
+        boolean passengerEntrancesChanged = updatePassengerEntrances(copyParking, incomingParking);
 
         boolean entrancesChanged = false;
         List<ParkingEntrance> copyParkingEntrance = new ArrayList<>();
@@ -282,7 +247,9 @@ public class MergingParkingImporter {
         }
 
         boolean equipmentChanged = false;
-        List<InstalledEquipment_VersionStructure> copyEquipments = new ArrayList<>();
+        if (incomingParking.getPlaceEquipments() != null && copyParking.getPlaceEquipments() == null) {
+            copyParking.setPlaceEquipments(new PlaceEquipment());
+        }
         if (incomingParking.getPlaceEquipments() != null &&
                 (!new HashSet<>(copyParking.getPlaceEquipments().getInstalledEquipment()).containsAll(incomingParking.getPlaceEquipments().getInstalledEquipment()) ||
                 !new HashSet<>(incomingParking.getPlaceEquipments().getInstalledEquipment()).containsAll(copyParking.getPlaceEquipments().getInstalledEquipment()))) {
@@ -300,11 +267,9 @@ public class MergingParkingImporter {
             equipmentChanged = true;
         }
 
-        if (keyValuesChanged || nameChanged || allAreasWheelchairAccessibleChanged || typeChanged || centroidChanged ||
-                operatorChanged ||vehicleType || totalCapacityChanged || paymentProcessChanged || rechargingAvailableChanged ||
-                bookingUrlChanged || propertiesChanged || areasChanged || equipmentChanged || accessibilityChanged ||
-                hasPostalAddressChanged || entrancesChanged || availabilityConditionsChanged || typeOfPaymentMethodsChanged ||
-                urlChanged || parkingReservationChanged || cardsAcceptedChanged) {
+        if (keyValuesChanged || fieldsChanged || propertiesChanged || areasChanged || equipmentChanged || accessibilityChanged ||
+                hasPostalAddressChanged || entrancesChanged || passengerEntrancesChanged || availabilityConditionsChanged ||
+                typeOfPaymentMethodsChanged || transportTypesChanged) {
             logger.info("Updated existing parking {}. ", copyParking);
             copyParking = parkingVersionedSaverService.saveNewVersion(copyParking);
             return updateCache(copyParking);
@@ -313,6 +278,133 @@ public class MergingParkingImporter {
         logger.debug("No changes. Returning existing parking {}", existingParking);
         return existingParking;
 
+    }
+
+    private boolean replaceNetexFields(Parking copyParking, Parking incomingParking, String netexId) {
+        boolean changed = false;
+        if (incomingParking.getValidBetween() != null) {
+            changed |= mergingUtils.updateProperty(copyParking.getValidBetween(), incomingParking.getValidBetween(), copyParking::setValidBetween, "valid between", netexId);
+        }
+        changed |= mergingUtils.updateProperty(copyParking.getName(), incomingParking.getName(), copyParking::setName, "name", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getParkingShortName(), incomingParking.getParkingShortName(), copyParking::setParkingShortName, "short name", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getDescription(), incomingParking.getDescription(), copyParking::setDescription, "description", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getPrivateCode(), incomingParking.getPrivateCode(), copyParking::setPrivateCode, "private code", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getPublicCode(), incomingParking.getPublicCode(), copyParking::setPublicCode, "public code", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getCentroid(), incomingParking.getCentroid(), copyParking::setCentroid, "centroid", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.isAllAreasWheelchairAccessible(), incomingParking.isAllAreasWheelchairAccessible(), copyParking::setAllAreasWheelchairAccessible, "all areas wheelchair accessible", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getPublicUse(), incomingParking.getPublicUse(), copyParking::setPublicUse, "public use", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getCovered(), incomingParking.getCovered(), copyParking::setCovered, "covered", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getGated(), incomingParking.getGated(), copyParking::setGated, "gated", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getLighting(), incomingParking.getLighting(), copyParking::setLighting, "lighting", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getImage(), incomingParking.getImage(), copyParking::setImage, "image", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getParkingType(), incomingParking.getParkingType(), copyParking::setParkingType, "type", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getParkingTypeRef(), incomingParking.getParkingTypeRef(), copyParking::setTypeOfParkingRef, "type of parking ref", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getTypeOfParkingName(), incomingParking.getTypeOfParkingName(), copyParking::setTypeOfParkingName, "type of parking name", netexId);
+        changed |= replaceList(copyParking.getParkingVehicleTypes(), incomingParking.getParkingVehicleTypes(), "vehicle types", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getParkingLayout(), incomingParking.getParkingLayout(), copyParking::setParkingLayout, "layout", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getNumberOfParkingLevels(), incomingParking.getNumberOfParkingLevels(), copyParking::setNumberOfParkingLevels, "number of parking levels", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getPrincipalCapacity(), incomingParking.getPrincipalCapacity(), copyParking::setPrincipalCapacity, "principal capacity", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getTotalCapacity(), incomingParking.getTotalCapacity(), copyParking::setTotalCapacity, "total capacity", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.isOvernightParkingPermitted(), incomingParking.isOvernightParkingPermitted(), copyParking::setOvernightParkingPermitted, "overnight parking permitted", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.isProhibitedForHazardousMaterials(), incomingParking.isProhibitedForHazardousMaterials(), copyParking::setProhibitedForHazardousMaterials, "prohibited for hazardous materials", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.isRechargingAvailable(), incomingParking.isRechargingAvailable(), copyParking::setRechargingAvailable, "recharging available", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.isSecure(), incomingParking.isSecure(), copyParking::setSecure, "secure", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.isRealTimeOccupancyAvailable(), incomingParking.isRealTimeOccupancyAvailable(), copyParking::setRealTimeOccupancyAvailable, "real time occupancy available", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.isFreeParkingOutOfHours(), incomingParking.isFreeParkingOutOfHours(), copyParking::setFreeParkingOutOfHours, "free parking out of hours", netexId);
+        changed |= replaceList(copyParking.getParkingPaymentProcess(), incomingParking.getParkingPaymentProcess(), "payment process", netexId);
+        changed |= replaceList(copyParking.getParkingPaymentMethods(), incomingParking.getParkingPaymentMethods(), "payment methods", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getDefaultCurrency(), incomingParking.getDefaultCurrency(), copyParking::setDefaultCurrency, "default currency", netexId);
+        changed |= replaceList(copyParking.getCurrenciesAccepted(), incomingParking.getCurrenciesAccepted(), "currencies accepted", netexId);
+        if (!new HashSet<>(incomingParking.getCardsAccepted()).equals(new HashSet<>(copyParking.getCardsAccepted()))) {
+            copyParking.setCardsAccepted(incomingParking.getCardsAccepted());
+            logger.info("Updated cards accepted to {} for parking {}", copyParking.getCardsAccepted(), copyParking);
+            changed = true;
+        }
+        changed |= mergingUtils.updateProperty(copyParking.getParkingReservation(), incomingParking.getParkingReservation(), copyParking::setParkingReservation, "parking reservation", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getBookingUrl(), incomingParking.getBookingUrl(), copyParking::setBookingUrl, "booking url", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getUrl(), incomingParking.getUrl(), copyParking::setUrl, "url", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getPaymentByMobile(), incomingParking.getPaymentByMobile(), copyParking::setPaymentByMobile, "payment by mobile", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getTopographicPlaceRefId(), incomingParking.getTopographicPlaceRefId(), copyParking::setTopographicPlaceRefId, "topographic place ref", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getParentParkingRef(), incomingParking.getParentParkingRef(), copyParking::setParentParkingRef, "parent zone ref", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getAddress(), incomingParking.getAddress(), copyParking::setAddress, "address", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getInsee(), incomingParking.getInsee(), copyParking::setInsee, "insee", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getSiret(), incomingParking.getSiret(), copyParking::setSiret, "owner siret", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getOwnerName(), incomingParking.getOwnerName(), copyParking::setOwnerName, "owner name", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getOwnerOrganisationType(), incomingParking.getOwnerOrganisationType(), copyParking::setOwnerOrganisationType, "owner organisation type", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getOperator(), incomingParking.getOperator(), copyParking::setOperator, "operator", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getOperatorSiret(), incomingParking.getOperatorSiret(), copyParking::setOperatorSiret, "operator siret", netexId);
+        changed |= mergingUtils.updateProperty(copyParking.getOperatorOrganisationType(), incomingParking.getOperatorOrganisationType(), copyParking::setOperatorOrganisationType, "operator organisation type", netexId);
+        if (incomingParking.getParentSiteRef() != null) {
+            changed |= mergingUtils.updateProperty(copyParking.getParentSiteRef(), incomingParking.getParentSiteRef(), copyParking::setParentSiteRef, "parent site ref", netexId);
+        }
+        if (!incomingParking.getResponsibilityRoles().isEmpty()
+                && !Objects.equals(copyParking.getResponsibilityRoles(), incomingParking.getResponsibilityRoles())) {
+            copyParking.getResponsibilityRoles().clear();
+            copyParking.getResponsibilityRoles().addAll(incomingParking.getResponsibilityRoles());
+            logger.info("Updated responsibility roles for {}", netexId);
+            changed = true;
+        }
+        if (!incomingParking.getValidityTriggers().isEmpty()
+                && !Objects.equals(copyParking.getValidityTriggers(), incomingParking.getValidityTriggers())) {
+            copyParking.getValidityTriggers().clear();
+            copyParking.getValidityTriggers().addAll(incomingParking.getValidityTriggers());
+            logger.info("Updated validity triggers for {}", netexId);
+            changed = true;
+        }
+        if (CollectionUtils.isNotEmpty(incomingParking.getAdjacentSites())
+                && !Objects.equals(copyParking.getAdjacentSites(), incomingParking.getAdjacentSites())) {
+            copyParking.getAdjacentSites().clear();
+            copyParking.getAdjacentSites().addAll(CollectionUtils.emptyIfNull(incomingParking.getAdjacentSites()));
+            logger.info("Updated adjacent sites for {}", netexId);
+            changed = true;
+        }
+        return changed;
+    }
+
+    private <T> boolean replaceList(List<T> existingValues, List<T> incomingValues, String field, String netexId) {
+        if (CollectionUtils.isEmpty(incomingValues)
+                || (new HashSet<>(existingValues).equals(new HashSet<>(incomingValues)) && existingValues.size() == incomingValues.size())) {
+            return false;
+        }
+        existingValues.clear();
+        existingValues.addAll(incomingValues);
+        logger.info("Updated {} for {}", field, netexId);
+        return true;
+    }
+
+    private boolean updateTransportTypes(Parking copyParking, Parking incomingParking) {
+        Set<String> existing = transportTypesSignature(copyParking.getTransportTypes());
+        Set<String> incoming = transportTypesSignature(incomingParking.getTransportTypes());
+        if (incoming.isEmpty() || existing.equals(incoming)) {
+            return false;
+        }
+        if (copyParking.getTransportTypes() == null) {
+            copyParking.setTransportTypes(new ArrayList<>());
+        }
+        copyParking.getTransportTypes().clear();
+        copyParking.getTransportTypes().addAll(CollectionUtils.emptyIfNull(incomingParking.getTransportTypes()));
+        logger.info("Updated transport types for parking {}", copyParking);
+        return true;
+    }
+
+    private Set<String> transportTypesSignature(List<TransportType> transportTypes) {
+        return CollectionUtils.emptyIfNull(transportTypes).stream()
+                .map(transportType -> transportType.getOriginalIds() + ";" + transportType.getNetexId() + ";"
+                        + (transportType.getName() != null ? transportType.getName().getValue() : null) + ";"
+                        + transportType.getTransportMode() + ";" + transportType.getFuelType())
+                .collect(Collectors.toSet());
+    }
+
+    private boolean updatePassengerEntrances(Parking copyParking, Parking incomingParking) {
+        if (incomingParking.getPassengerEntrances().isEmpty()) {
+            return false;
+        }
+        copyParking.getPassengerEntrances().clear();
+        for (ParkingEntrance entrance : incomingParking.getPassengerEntrances()) {
+            copyParking.getPassengerEntrances().add(parkingEntranceVersionedSaverService.saveNewVersion(entrance));
+        }
+        logger.info("Updated passenger entrances for parking {}", copyParking);
+        return true;
     }
 
     private boolean updateAvailabilityConditions(Parking copyParking, Parking incomingParking) {
@@ -344,35 +436,28 @@ public class MergingParkingImporter {
     }
 
     private boolean updatePostalAddress(Parking copyParking, Parking incomingParking) {
-        if (copyParking.getPostalAddress() == null && incomingParking.getPostalAddress() == null){
+        PostalAddress incoming = incomingParking.getPostalAddress();
+        if (incoming == null) {
             return false;
         }
-
-        if (copyParking.getPostalAddress() == null){
-            copyParking.setPostalAddress(incomingParking.getPostalAddress());
+        if (copyParking.getPostalAddress() == null) {
+            copyParking.setPostalAddress(incoming);
             return true;
         }
-
-        if (!Objects.equals(copyParking.getPostalAddress().getPostalRegion() , incomingParking.getPostalAddress().getPostalRegion()) ||
-                !Objects.equals(copyParking.getPostalAddress().getStreet() , incomingParking.getPostalAddress().getStreet()) ||
-                !Objects.equals(copyParking.getPostalAddress().getTown() , incomingParking.getPostalAddress().getTown())
-        ){
-            copyParking.getPostalAddress().setPostalRegion(incomingParking.getPostalAddress().getPostalRegion());
-            copyParking.getPostalAddress().setTown(incomingParking.getPostalAddress().getTown());
-            copyParking.getPostalAddress().setStreet(incomingParking.getPostalAddress().getStreet());
-            return true;
-        }
-
-        if (!Objects.equals(copyParking.getPostalAddress().getPostCode() , incomingParking.getPostalAddress().getPostCode())) {
-            copyParking.getPostalAddress().setPostCode(incomingParking.getPostalAddress().getPostCode());
-            return true;
-        }
-
-        if (!copyParking.getInsee().equals(incomingParking.getInsee())) {
-            copyParking.setInsee(incomingParking.getInsee());
-            return true;
-        }
-        return false;
+        PostalAddress existing = copyParking.getPostalAddress();
+        String netexId = copyParking.getNetexId();
+        boolean changed = mergingUtils.updateProperty(existing.getPostalRegion(), incoming.getPostalRegion(), existing::setPostalRegion, "postal region", netexId);
+        changed |= mergingUtils.updateProperty(existing.getTown(), incoming.getTown(), existing::setTown, "town", netexId);
+        changed |= mergingUtils.updateProperty(existing.getStreet(), incoming.getStreet(), existing::setStreet, "street", netexId);
+        changed |= mergingUtils.updateProperty(existing.getPostCode(), incoming.getPostCode(), existing::setPostCode, "post code", netexId);
+        changed |= mergingUtils.updateProperty(existing.getAddressLine2(), incoming.getAddressLine2(), existing::setAddressLine2, "address line 2", netexId);
+        changed |= mergingUtils.updateProperty(existing.getHouseNumber(), incoming.getHouseNumber(), existing::setHouseNumber, "house number", netexId);
+        changed |= mergingUtils.updateProperty(existing.getBuildingName(), incoming.getBuildingName(), existing::setBuildingName, "building name", netexId);
+        changed |= mergingUtils.updateProperty(existing.getSuburb(), incoming.getSuburb(), existing::setSuburb, "suburb", netexId);
+        changed |= mergingUtils.updateProperty(existing.getPostCodeExtension(), incoming.getPostCodeExtension(), existing::setPostCodeExtension, "post code extension", netexId);
+        changed |= mergingUtils.updateProperty(existing.getCountryRef(), incoming.getCountryRef(), existing::setCountryRef, "country ref", netexId);
+        changed |= mergingUtils.updateProperty(existing.getCountryName(), incoming.getCountryName(), existing::setCountryName, "country name", netexId);
+        return changed;
     }
 
     private Parking updateCache(Parking parking) {

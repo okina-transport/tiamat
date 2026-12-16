@@ -17,27 +17,17 @@ package org.rutebanken.tiamat.rest.graphql;
 
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
-import java.util.Optional;
 import org.locationtech.jts.geom.Coordinate;
-import org.rutebanken.tiamat.model.EmbeddableMultilingualString;
-import org.rutebanken.tiamat.model.Parking;
-import org.rutebanken.tiamat.model.ParkingIdEntity;
-import org.rutebanken.tiamat.model.ParkingTypeEnumeration;
-import org.rutebanken.tiamat.model.SiteRefStructure;
-import org.rutebanken.tiamat.model.StopPlace;
-import org.rutebanken.tiamat.model.StopTypeEnumeration;
-import org.rutebanken.tiamat.model.AvailabilityCondition;
-import org.rutebanken.tiamat.model.DayOfWeekEnumeration;
-import org.rutebanken.tiamat.model.DayType;
-import org.rutebanken.tiamat.model.Value;
+import org.rutebanken.tiamat.model.*;
+
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
-import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.*;
+import static org.mockito.Mockito.*;
 
 class GraphQLResourceParkingIntegrationTest extends AbstractGraphQLResourceIntegrationTest {
 
@@ -549,5 +539,119 @@ class GraphQLResourceParkingIntegrationTest extends AbstractGraphQLResourceInteg
         executeGraphqQLQueryOnly("mutation { parking: " + GraphQLNames.MUTATE_PARKING + " (Parking: [{id: \"" + netexId + "\" " + DIWIO_PARKING_INPUT + "}]) { id } }");
 
         verifyNoInteractions(parkingInseeCodeResolver);
+    }
+
+    @Test
+    void testPartialUpdateKeepsFieldsNotSentByTheClient() {
+        ParkingCapacity capacity = new ParkingCapacity();
+        capacity.setParkingUserType(ParkingUserEnumeration.ALL_USERS);
+        capacity.setParkingVehicleType(ParkingVehicleEnumeration.CAR);
+        capacity.setParkingStayType(ParkingStayEnumeration.SHORT_STAY);
+        capacity.setNumberOfSpaces(BigInteger.valueOf(300));
+        capacity.setNumberOfSpacesWithRechargePoint(BigInteger.valueOf(12));
+        ParkingProperties properties = new ParkingProperties();
+        properties.setSpaces(new ArrayList<>(List.of(capacity)));
+        ParkingArea carpoolArea = new ParkingArea();
+        carpoolArea.setSpecificParkingAreaUsage(SpecificParkingAreaUsageEnumeration.CARPOOL);
+        carpoolArea.setTotalCapacity(BigInteger.valueOf(6));
+
+        Parking parking = new Parking();
+        parking.setName(new EmbeddableMultilingualString("Parking NeTEx"));
+        parking.setCentroid(geometryFactory.createPoint(new Coordinate(10.533212, 59.678080)));
+        parking.setTotalCapacity(BigInteger.valueOf(300));
+        parking.setParkingProperties(new ArrayList<>(List.of(properties)));
+        parking.setParkingAreas(new ArrayList<>(List.of(carpoolArea)));
+        parking = parkingVersionedSaverService.saveNewVersion(parking);
+
+        executeGraphqQLQueryOnly("mutation { parking: " + GraphQLNames.MUTATE_PARKING + " (Parking: [{id: \"" + parking.getNetexId() + "\" "
+                + "parkingProperties: [{spaces: [{parkingUserType: allUsers, numberOfSpaces: 310}]}]}]) { id version } }")
+                .body("data.parking[0].version", equalTo("2"));
+
+        EntityManager entityManager = entityManagerFactory.createEntityManager();
+        try {
+            Parking updated = entityManager.createQuery("select p from Parking p where p.netexId = :netexId order by p.version desc", Parking.class)
+                    .setParameter("netexId", parking.getNetexId())
+                    .setMaxResults(1)
+                    .getSingleResult();
+
+            ParkingCapacity updatedCapacity = updated.getParkingProperties().get(0).getSpaces().get(0);
+            assertThat(updatedCapacity.getNumberOfSpaces()).isEqualTo(BigInteger.valueOf(310));
+            assertThat(updatedCapacity.getParkingVehicleType()).isEqualTo(ParkingVehicleEnumeration.CAR);
+            assertThat(updatedCapacity.getParkingStayType()).isEqualTo(ParkingStayEnumeration.SHORT_STAY);
+            assertThat(updatedCapacity.getNumberOfSpacesWithRechargePoint()).isEqualTo(BigInteger.valueOf(12));
+            assertThat(updated.getParkingAreas())
+                    .extracting(ParkingArea::getSpecificParkingAreaUsage)
+                    .containsExactly(SpecificParkingAreaUsageEnumeration.CARPOOL);
+        } finally {
+            entityManager.close();
+        }
+
+        executeGraphqQLQueryOnly("mutation { parking: " + GraphQLNames.MUTATE_PARKING + " (Parking: [{id: \"" + parking.getNetexId() + "\" "
+                + "carpoolingAvailable: false}]) { id version } }")
+                .body("data.parking[0].version", equalTo("3"));
+
+        entityManager = entityManagerFactory.createEntityManager();
+        try {
+            Parking updated = entityManager.createQuery("select p from Parking p where p.netexId = :netexId order by p.version desc", Parking.class)
+                    .setParameter("netexId", parking.getNetexId())
+                    .setMaxResults(1)
+                    .getSingleResult();
+            assertThat(updated.getParkingAreas()).isEmpty();
+        } finally {
+            entityManager.close();
+        }
+    }
+
+    @Test
+    void testEquipmentUpdateKeepsEquipmentsAndFieldsNotSentByTheClient() {
+        SanitaryEquipment sanitary = new SanitaryEquipment();
+        sanitary.setGender(GenderLimitationEnumeration.BOTH);
+        sanitary.setNumberOfToilets(BigInteger.ONE);
+        CycleStorageEquipment cycleStorage = new CycleStorageEquipment();
+        cycleStorage.setNumberOfSpaces(BigInteger.valueOf(20));
+        cycleStorage.setCycleStorageType(CycleStorageEnumeration.RACKS);
+        PlaceEquipment equipments = new PlaceEquipment();
+        equipments.getInstalledEquipment().add(sanitary);
+        equipments.getInstalledEquipment().add(cycleStorage);
+
+        Parking parking = new Parking();
+        parking.setName(new EmbeddableMultilingualString("Parking equipements"));
+        parking.setCentroid(geometryFactory.createPoint(new Coordinate(10.533212, 59.678080)));
+        parking.setPlaceEquipments(equipments);
+        parking = parkingVersionedSaverService.saveNewVersion(parking);
+
+        executeGraphqQLQueryOnly("mutation { parking: " + GraphQLNames.MUTATE_PARKING + " (Parking: [{id: \"" + parking.getNetexId() + "\" "
+                + "placeEquipments: {sanitaryEquipment: [{numberOfToilets: 2}]}}]) { id version } }")
+                .body("data.parking[0].version", equalTo("2"));
+
+        List<InstalledEquipment_VersionStructure> installed = latestEquipments(parking.getNetexId());
+        assertThat(installed).hasSize(2);
+        SanitaryEquipment updatedSanitary = installed.stream().filter(SanitaryEquipment.class::isInstance).map(SanitaryEquipment.class::cast).findFirst().orElseThrow();
+        assertThat(updatedSanitary.getNumberOfToilets()).isEqualTo(BigInteger.TWO);
+        assertThat(updatedSanitary.getGender()).isEqualTo(GenderLimitationEnumeration.BOTH);
+        CycleStorageEquipment keptCycleStorage = installed.stream().filter(CycleStorageEquipment.class::isInstance).map(CycleStorageEquipment.class::cast).findFirst().orElseThrow();
+        assertThat(keptCycleStorage.getNumberOfSpaces()).isEqualTo(BigInteger.valueOf(20));
+        assertThat(keptCycleStorage.getCycleStorageType()).isEqualTo(CycleStorageEnumeration.RACKS);
+
+        executeGraphqQLQueryOnly("mutation { parking: " + GraphQLNames.MUTATE_PARKING + " (Parking: [{id: \"" + parking.getNetexId() + "\" "
+                + "placeEquipments: {cycleStorageEquipment: []}}]) { id version } }")
+                .body("data.parking[0].version", equalTo("3"));
+
+        assertThat(latestEquipments(parking.getNetexId()))
+                .hasSize(1)
+                .allMatch(SanitaryEquipment.class::isInstance);
+    }
+
+    private List<InstalledEquipment_VersionStructure> latestEquipments(String netexId) {
+        EntityManager entityManager = entityManagerFactory.createEntityManager();
+        try {
+            Parking latest = entityManager.createQuery("select p from Parking p where p.netexId = :netexId order by p.version desc", Parking.class)
+                    .setParameter("netexId", netexId)
+                    .setMaxResults(1)
+                    .getSingleResult();
+            return new ArrayList<>(latest.getPlaceEquipments().getInstalledEquipment());
+        } finally {
+            entityManager.close();
+        }
     }
 }

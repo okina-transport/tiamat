@@ -48,6 +48,28 @@ public class Messages {
     public static final String VALIDATION_TOF_NAME_INVALID = "validation.type-of-frame-name-invalid";
     public static final String VALIDATION_TOF_DESCRIPTION_INVALID = "validation.type-of-frame-description-invalid";
     public static final String VALIDATION_IMPORTED_ID_REQUIRED = "validation.imported-id-required";
+    public static final String VALIDATION_PAYMENT_METHODS_REQUIRED = "validation.payment-methods-required";
+    public static final String VALIDATION_VERSION_REQUIRED = "validation.version-required";
+    public static final String VALIDATION_VERSION_INVALID = "validation.version-invalid";
+    public static final String VALIDATION_AVAILABILITY_CONDITION_REQUIRED = "validation.availability-condition-required";
+    public static final String VALIDATION_IS_AVAILABLE_REQUIRED = "validation.is-available-required";
+    public static final String VALIDATION_TIMEBAND_TIMES_REQUIRED = "validation.timeband-times-required";
+    public static final String VALIDATION_DESCRIPTION_REQUIRED_FOR_LAYOUT_OTHER = "validation.description-required-for-layout-other";
+    public static final String VALIDATION_SPACES_REQUIRED = "validation.spaces-required";
+    public static final String VALIDATION_MOBILITY_IMPAIRED_ACCESS_REQUIRED = "validation.mobility-impaired-access-required";
+    public static final String VALIDATION_WHEELCHAIR_ACCESS_REQUIRED = "validation.wheelchair-access-required";
+    public static final String VALIDATION_FUEL_TYPE_REQUIRED = "validation.fuel-type-required";
+    public static final String VALIDATION_RESPONSIBILITY_SET_REF_REQUIRED = "validation.responsibility-set-ref-required";
+    public static final String VALIDATION_RESPONSIBILITY_ROLES_REQUIRED = "validation.responsibility-roles-required";
+    public static final String VALIDATION_ORGANISATION_TYPE_REQUIRED = "validation.organisation-type-required";
+    public static final String VALIDATION_COMPANY_NUMBER_INVALID = "validation.company-number-invalid";
+    public static final String VALIDATION_POSTAL_REGION_INVALID = "validation.postal-region-invalid";
+    public static final String VALIDATION_UNKNOWN_REFERENCE = "validation.unknown-reference";
+    public static final String VALIDATION_EARLIEST_TIME_AND_DAY_LENGTH_REQUIRED = "validation.earliest-time-and-day-length-required";
+    public static final String VALIDATION_DAY_LENGTH_AND_TIMEBANDS_EXCLUSIVE = "validation.day-length-and-timebands-exclusive";
+    public static final String VALIDATION_VALID_BETWEEN_FROM_DATE_REQUIRED = "validation.valid-between-from-date-required";
+    public static final String VALIDATION_DAY_TYPES_AND_OPERATING_DAYS_EXCLUSIVE = "validation.day-types-and-operating-days-exclusive";
+    public static final String VALIDATION_OPERATING_DAY_FIELDS_REQUIRED = "validation.operating-day-fields-required";
 
     public static final String VALIDATION_POI_CENTROID_REQUIRED = "validation.poi-centroid-required";
 

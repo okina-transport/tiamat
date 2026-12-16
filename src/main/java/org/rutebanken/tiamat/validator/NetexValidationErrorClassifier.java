@@ -28,6 +28,12 @@ public class NetexValidationErrorClassifier {
             VALIDATION_MAXIMUM_PARKING_PROPERTIES_EXCEEDED
     );
 
+    private static final Set<String> INVALID_VALUE_ERROR_CODES = Set.of(
+            VALIDATION_COMPANY_NUMBER_INVALID,
+            VALIDATION_VERSION_INVALID,
+            VALIDATION_POSTAL_REGION_INVALID
+    );
+
     private NetexValidationErrorClassifier() {
     }
 
@@ -50,7 +56,8 @@ public class NetexValidationErrorClassifier {
         Set<JobError> jobErrors = new LinkedHashSet<>();
         for (ObjectError error : bindException.getAllErrors()) {
             AnalyzeImportErrorType type = classify(error);
-            if (type == AnalyzeImportErrorType.INVALID_FORMAT_ID || type == AnalyzeImportErrorType.MISSING_DATA) {
+            if (type == AnalyzeImportErrorType.INVALID_FORMAT_ID || type == AnalyzeImportErrorType.MISSING_DATA
+                    || type == AnalyzeImportErrorType.INVALID_FORMAT_NUMBER) {
                 jobErrors.add(toDetailedJobError(type, bindException, error, lineLocator));
             } else {
                 jobErrors.add(JobError.error(type));
@@ -65,6 +72,9 @@ public class NetexValidationErrorClassifier {
         }
         if (TEMPLATE_ERROR_CODES.contains(error.getCode())) {
             return AnalyzeImportErrorType.TEMPLATE;
+        }
+        if (INVALID_VALUE_ERROR_CODES.contains(error.getCode())) {
+            return AnalyzeImportErrorType.INVALID_FORMAT_NUMBER;
         }
         return AnalyzeImportErrorType.MISSING_DATA;
     }
@@ -93,6 +103,8 @@ public class NetexValidationErrorClassifier {
         }
         if (type == AnalyzeImportErrorType.INVALID_FORMAT_ID) {
             jobError.withParam("errorValue", entityId != null ? entityId : "");
+        } else if (type == AnalyzeImportErrorType.INVALID_FORMAT_NUMBER) {
+            jobError.withParam("errorValue", argument(error, 1));
         }
         return jobError;
     }
@@ -106,6 +118,12 @@ public class NetexValidationErrorClassifier {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    private static String argument(ObjectError error, int index) {
+        return error.getArguments() != null && error.getArguments().length > index && error.getArguments()[index] != null
+                ? error.getArguments()[index].toString()
+                : "";
     }
 
     private static String firstArgument(ObjectError error) {

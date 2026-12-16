@@ -33,9 +33,12 @@ public class NetexIdHelper {
 
     // TODO: make it configurable, maybe in ValidPrefixList
     public static final String NSR = "NSR";
-    public static final String CITY_INSEE_CODE_RE = "\\d{5}(-\\d{1,2})?";
-    public static final String PARKING_ID_RE = String.format("FR[^:]*:%s:Parking:[^:]+(:LOC|:NAP)?", CITY_INSEE_CODE_RE);
+    public static final String INSEE_CODE_RE = "(?:[013-9]\\d|2[AB1-9])\\d{3}";
+    public static final String CITY_INSEE_CODE_RE = INSEE_CODE_RE + "(?:-\\d{1,2})?";
+    public static final String PARKING_ID_RE = String.format("[A-Z]{2}:%s:Parking:[^:]+:[^:]+", CITY_INSEE_CODE_RE);
     public static final Pattern PARKING_ID_PATTERN = Pattern.compile(PARKING_ID_RE);
+    public static final String PARKING_AREA_ID_RE = "[^:]+:ParkingArea:[^:]+:LOC";
+    public static final Pattern PARKING_AREA_ID_PATTERN = Pattern.compile(PARKING_AREA_ID_RE);
 
     public static final String GENERIC_NETEX_PATTERN = "[^:]+:%s:(?:[^:]+:)*[^:]+(:LOC)?";
 

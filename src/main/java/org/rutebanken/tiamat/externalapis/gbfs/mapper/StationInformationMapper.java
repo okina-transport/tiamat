@@ -28,8 +28,7 @@ public class StationInformationMapper {
         if (CollectionUtils.isEmpty(gbfsStation.getVehicleTypesCapacity())) {
             return Collections.emptyList();
         }
-        Map<String, GBFSVehicleType> gbfsVTIdToVT = gbfsVehicleTypes.getData().getVehicleTypes().stream()
-                .collect(Collectors.toMap(GBFSVehicleType::getVehicleTypeId, gbfsVehicleType -> gbfsVehicleType));
+        Map<String, GBFSVehicleType> gbfsVTIdToVT = vehicleTypesById(gbfsVehicleTypes);
         ParkingProperties parkingProperties = new ParkingProperties();
         parkingProperties.setSpaces(toSpaces(gbfsStation.getVehicleTypesCapacity(), gbfsVTIdToVT));
         return List.of(parkingProperties);
@@ -38,19 +37,47 @@ public class StationInformationMapper {
     private static List<ParkingCapacity> toSpaces(List<GBFSVehicleTypesCapacity> gbfsVTCs, Map<String, GBFSVehicleType> gbfsVTIdToVT) {
         List<ParkingCapacity> spaces = new ArrayList<>();
         for (GBFSVehicleTypesCapacity gbfsVTC : gbfsVTCs) {
+            if (gbfsVTC.getCount() == null || gbfsVTC.getVehicleTypeIds() == null) {
+                continue;
+            }
             BigInteger numberOfSpaces = BigInteger.valueOf(gbfsVTC.getCount());
             for (String vtid : gbfsVTC.getVehicleTypeIds()) {
-                spaces.add(toParkingCapacity(gbfsVTIdToVT.get(vtid), numberOfSpaces));
+                spaces.add(toParkingCapacity(toParkingVehicle(vtid, gbfsVTIdToVT), numberOfSpaces));
             }
         }
         return spaces;
     }
 
-    private static ParkingCapacity toParkingCapacity(GBFSVehicleType gbfsVehicleType, BigInteger numberOfSpaces) {
+    private static ParkingCapacity toParkingCapacity(ParkingVehicleEnumeration parkingVehicle, BigInteger numberOfSpaces) {
         ParkingCapacity parkingCapacity = new ParkingCapacity();
         parkingCapacity.setNumberOfSpaces(numberOfSpaces);
-        parkingCapacity.setParkingVehicleType(toParkingVehicle(gbfsVehicleType));
+        parkingCapacity.setParkingVehicleType(parkingVehicle);
         return parkingCapacity;
+    }
+
+    /**
+     * @return the vehicle types by id, empty when vehicle_types.json is missing (it is optional)
+     */
+    private static Map<String, GBFSVehicleType> vehicleTypesById(GBFSVehicleTypes gbfsVehicleTypes) {
+        if (gbfsVehicleTypes == null || gbfsVehicleTypes.getData() == null
+                || gbfsVehicleTypes.getData().getVehicleTypes() == null) {
+            return Map.of();
+        }
+        return gbfsVehicleTypes.getData().getVehicleTypes().stream()
+                .collect(Collectors.toMap(GBFSVehicleType::getVehicleTypeId, Function.identity(), (first, second) -> first));
+    }
+
+    /**
+     * Without vehicle_types.json, all the vehicles are assumed to be non-motorized bicycles, cf.
+     * https://gbfs.org/fr/documentation/reference/#vehicle_typesjson. A vehicle type which is not in the file is
+     * UNDEFINED.
+     */
+    private static ParkingVehicleEnumeration toParkingVehicle(String vehicleTypeId, Map<String, GBFSVehicleType> gbfsVTIdToVT) {
+        if (gbfsVTIdToVT.isEmpty()) {
+            return ParkingVehicleEnumeration.PEDAL_CYCLE;
+        }
+        GBFSVehicleType gbfsVehicleType = gbfsVTIdToVT.get(vehicleTypeId);
+        return gbfsVehicleType != null ? toParkingVehicle(gbfsVehicleType) : ParkingVehicleEnumeration.UNDEFINED;
     }
 
     private static List<ParkingArea> toParkingAreas(GBFSStation gbfsStation,
@@ -78,6 +105,9 @@ public class StationInformationMapper {
     }
 
     private static ParkingVehicleEnumeration toParkingVehicle(GBFSVehicleType gbfsVehicleType) {
+        if (gbfsVehicleType.getFormFactor() == null) {
+            return ParkingVehicleEnumeration.UNDEFINED;
+        }
         return switch (gbfsVehicleType.getFormFactor()) {
             case BICYCLE, CARGO_BICYCLE -> ParkingVehicleEnumeration.PEDAL_CYCLE;
             case CAR -> ParkingVehicleEnumeration.CAR;
@@ -121,9 +151,11 @@ public class StationInformationMapper {
         if (gbfsStation.getCapacity() != null) {
             return BigInteger.valueOf(gbfsStation.getCapacity());
         } else if (CollectionUtils.isNotEmpty(gbfsStation.getVehicleTypesCapacity())) {
-            return BigInteger.valueOf(gbfsStation.getVehicleTypesCapacity().stream().mapToInt(GBFSVehicleTypesCapacity::getCount).sum());
+            return BigInteger.valueOf(gbfsStation.getVehicleTypesCapacity().stream().map(GBFSVehicleTypesCapacity::getCount)
+                    .filter(Objects::nonNull).mapToInt(Integer::intValue).sum());
         } else if (CollectionUtils.isNotEmpty(gbfsStation.getVehicleDocksCapacity())) {
-            return BigInteger.valueOf(gbfsStation.getVehicleDocksCapacity().stream().mapToInt(GBFSVehicleDocksCapacity::getCount).sum());
+            return BigInteger.valueOf(gbfsStation.getVehicleDocksCapacity().stream().map(GBFSVehicleDocksCapacity::getCount)
+                    .filter(Objects::nonNull).mapToInt(Integer::intValue).sum());
         }
         return null;
     }
@@ -142,14 +174,18 @@ public class StationInformationMapper {
 
     private static @NotNull Set<ParkingVehicleEnumeration> toParkingVehicleTypes(GBFSStation gbfsStation, GBFSVehicleTypes gbfsVehicleTypes) {
         Set<ParkingVehicleEnumeration> parkingVehicleTypes = new HashSet<>();
-        Map<String, GBFSVehicleType> gbfsVTIdToVT =
-                gbfsVehicleTypes.getData().getVehicleTypes()
-                        .stream()
-                        .collect(Collectors.toMap(GBFSVehicleType::getVehicleTypeId, Function.identity()));
+        Map<String, GBFSVehicleType> gbfsVTIdToVT = vehicleTypesById(gbfsVehicleTypes);
         for (GBFSVehicleTypesCapacity vtc : gbfsStation.getVehicleTypesCapacity()) {
-            for (String vtid : vtc.getVehicleTypeIds()) {
-                parkingVehicleTypes.add(toParkingVehicle(gbfsVTIdToVT.get(vtid)));
+            if (vtc.getVehicleTypeIds() == null) {
+                continue;
             }
+            for (String vtid : vtc.getVehicleTypeIds()) {
+                parkingVehicleTypes.add(toParkingVehicle(vtid, gbfsVTIdToVT));
+            }
+        }
+        if (parkingVehicleTypes.isEmpty()) {
+            // required by Netex Parking FRANCE profile v1.2
+            parkingVehicleTypes.add(ParkingVehicleEnumeration.PEDAL_CYCLE);
         }
         return parkingVehicleTypes;
     }

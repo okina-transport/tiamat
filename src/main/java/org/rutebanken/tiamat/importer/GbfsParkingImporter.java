@@ -19,34 +19,24 @@ import org.mobilitydata.gbfs.v3_0.station_information.GBFSStation;
 import org.mobilitydata.gbfs.v3_0.station_information.GBFSStationInformation;
 import org.mobilitydata.gbfs.v3_0.system_information.GBFSSystemInformation;
 import org.mobilitydata.gbfs.v3_0.vehicle_types.GBFSVehicleTypes;
-import org.rutebanken.tiamat.externalapis.gbfs.mapper.StationInformationMapper;
-import org.rutebanken.tiamat.externalapis.gbfs.mapper.SystemInformationMapper;
-import org.rutebanken.tiamat.externalapis.gbfs.GbfsHttpStatusException;
 import org.rutebanken.tiamat.externalapis.gbfs.GbfsFieldError;
 import org.rutebanken.tiamat.externalapis.gbfs.GbfsFieldErrorExtractor;
 import org.rutebanken.tiamat.externalapis.gbfs.GbfsFieldLengthChecker;
-import org.rutebanken.tiamat.general.GbfsFieldTooLongException;
-import org.rutebanken.tiamat.validator.FieldLengthValidator;
-import org.rutebanken.tiamat.general.AnalyzeImportException;
-import org.rutebanken.tiamat.general.GbfsHttpErrorException;
-import org.rutebanken.tiamat.general.GbfsInvalidEncodingException;
-import org.rutebanken.tiamat.general.GbfsInvalidJsonException;
-import org.rutebanken.tiamat.general.DuplicatedIdentifierException;
-import org.rutebanken.tiamat.general.GbfsNoStationException;
-import org.rutebanken.tiamat.general.GbfsFieldErrorException;
-import org.rutebanken.tiamat.general.MissingGbfsFeedException;
-import org.rutebanken.tiamat.general.UnsupportedGbfsVersionException;
-import org.rutebanken.tiamat.model.job.ImportWarnings;
-import org.rutebanken.tiamat.model.job.JobError;
-import org.rutebanken.tiamat.model.job.JobErrorSeverity;
-import org.rutebanken.tiamat.general.Utf8Helper;
+import org.rutebanken.tiamat.externalapis.gbfs.GbfsHttpStatusException;
+import org.rutebanken.tiamat.externalapis.gbfs.mapper.StationInformationMapper;
+import org.rutebanken.tiamat.externalapis.gbfs.mapper.SystemInformationMapper;
+import org.rutebanken.tiamat.general.*;
 import org.rutebanken.tiamat.model.Organisation;
 import org.rutebanken.tiamat.model.Parking;
 import org.rutebanken.tiamat.model.gbfs.GbfsParkingImportData;
 import org.rutebanken.tiamat.model.gbfs.GbfsParkingImportParams;
 import org.rutebanken.tiamat.model.job.AnalyzeImportErrorType;
+import org.rutebanken.tiamat.model.job.ImportWarnings;
+import org.rutebanken.tiamat.model.job.JobError;
+import org.rutebanken.tiamat.model.job.JobErrorSeverity;
 import org.rutebanken.tiamat.service.parking.OrganisationsImportedService;
 import org.rutebanken.tiamat.service.parking.ParkingsImportedService;
+import org.rutebanken.tiamat.validator.FieldLengthValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -65,15 +55,23 @@ public class GbfsParkingImporter {
     private static final Logger logger = LoggerFactory.getLogger(GbfsParkingImporter.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final ObjectReader STRICT_JSON_READER = MAPPER.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
-    private static final String GBFS_V2_3 = "2.3";
     private static final String GBFS_V3_0 = "3.0";
-    private static final List<String> SUPPORTED_GBFS_VERSIONS = List.of(GBFS_V2_3, GBFS_V3_0);
+    private static final List<String> SUPPORTED_GBFS_VERSIONS = List.of(GBFS_V3_0);
     private static final List<GBFSFeed.Name> REQUIRED_FEEDS = List.of(
             GBFSFeed.Name.STATION_INFORMATION,
-            GBFSFeed.Name.SYSTEM_INFORMATION,
+            GBFSFeed.Name.SYSTEM_INFORMATION
+    );
+    private static final List<GBFSFeed.Name> OPTIONAL_FEEDS = List.of(
+            GBFSFeed.Name.SYSTEM_PRICING_PLANS,
             GBFSFeed.Name.VEHICLE_TYPES
     );
-    private static final List<GBFSFeed.Name> OPTIONAL_FEEDS = List.of(GBFSFeed.Name.SYSTEM_PRICING_PLANS);
+    public interface VersionObserver {
+        void set(String version);
+    }
+    VersionObserver versionObserver = null;
+    public void onVersion(VersionObserver versionObserver) {
+        this.versionObserver = versionObserver;
+    }
 
     private final GBFSHttpClient gbfsHttpClient;
     private final GBFSMapper gbfsMapper; // maps gbfs v2 to v3 and vice versa
@@ -108,9 +106,9 @@ public class GbfsParkingImporter {
      *                                 <li>{@link AnalyzeImportErrorType#NOT_GBFS_FILE} when the target url does not
      *                                 return a valid gbfs.json file</li>
      *                                 <li>{@link AnalyzeImportErrorType#UNSUPPORTED_GBFS_VERSION} when the GBFS version
-     *                                 is neither 2.3 nor 3.0</li>
+     *                                 is neither 2.x nor 3.0, or is unknown</li>
      *                                 <li>{@link AnalyzeImportErrorType#MISSING_REQUIRED_GBFS_FEED} when
-     *                                 station_information, system_information or vehicle_types is missing (a missing
+     *                                 station_information or system_information is missing (a missing vehicle_types or
      *                                 system_pricing_plans is only reported as a
      *                                 {@link AnalyzeImportErrorType#MISSING_OPTIONAL_GBFS_FEED} warning)</li>
      *                                 <li>{@link AnalyzeImportErrorType#INVALID_JSON} when a downloaded feed is not a
@@ -129,6 +127,7 @@ public class GbfsParkingImporter {
      *                                 GBFS schema validation for another reason</li>
      *                                 </ul>
      * @throws DuplicatedIdentifierException when a station_id or a vehicle_type_id is duplicated
+     * @throws GbfsUnknownVehicleTypeException when a station references a vehicle type which is not in vehicle_types.json
      * @throws GbfsFieldTooLongException     when text values exceed the size of their database column
      */
     public GbfsParkingImportData getGBFSParkingImportData(URI gbfsJsonUri) {
@@ -138,11 +137,14 @@ public class GbfsParkingImporter {
         FileValidationResult gbfsFileValidation = checkIsGbfsJson(rawGbfsJsonBytes, gbfsJsonUri);
 
         String version = gbfsFileValidation.version();
+        if (versionObserver != null) {
+            versionObserver.set(version);
+        }
         checkGbfsVersionIsSupported(version);
 
         GBFSGbfs gbfsV3;
         try {
-            if (GBFS_V2_3.equals(version)) {
+            if (isGbfsV2(version)) {
                 GBFS gbfsV2 = MAPPER.readValue(gbfsFileValidation.fileContents(), GBFS.class);
                 String locale = gbfsV2.getFeedsData().containsKey("fr") ? "fr" : gbfsV2.getFeedsData().keySet().iterator().next();
                 gbfsV3 = gbfsMapper.map(gbfsV2, locale);
@@ -166,6 +168,10 @@ public class GbfsParkingImporter {
             byte[] rawFeedBytes = download(URI.create(feed.getUrl()), file);
             checkIsUtf8(rawFeedBytes, file);
             checkIsJsonObject(rawFeedBytes, file);
+            if (feedName == GBFSFeed.Name.STATION_INFORMATION) {
+                rawFeedBytes = GbfsFieldErrorExtractor.convertTextualStationCoordinates(rawFeedBytes);
+                rawFeedBytes = GbfsFieldErrorExtractor.convertIntegerStationIds(rawFeedBytes);
+            }
             feedBytes.put(feedName(feedName), rawFeedBytes);
         }
 
@@ -196,21 +202,19 @@ public class GbfsParkingImporter {
         GBFSVehicleTypes vehicleTypes = null;
 
         try {
-            if (GBFS_V2_3.equals(version)) {
-                var stationInfoV2 = MAPPER.readValue(
-                        feedBytes.get(GBFSFeed.Name.STATION_INFORMATION.toString().toLowerCase()),
-                        org.mobilitydata.gbfs.v2_3.station_information.GBFSStationInformation.class);
-                stationInformation = gbfsMapper.map(stationInfoV2, "fr");
-
+            if (isGbfsV2(version)) {
                 var systemInfoV2 = MAPPER.readValue(
                         feedBytes.get(GBFSFeed.Name.SYSTEM_INFORMATION.toString().toLowerCase()),
                         org.mobilitydata.gbfs.v2_3.system_information.GBFSSystemInformation.class);
-                systemInformation = gbfsMapper.map(systemInfoV2, "fr");
+                String locale = systemInfoV2.getData().getLanguage();
+                locale = locale == null ? "fr": locale;
+                systemInformation = gbfsMapper.map(systemInfoV2, locale);
 
-                var vehicleTypesV2 = MAPPER.readValue(
-                        feedBytes.get(GBFSFeed.Name.VEHICLE_TYPES.toString().toLowerCase()),
-                        org.mobilitydata.gbfs.v2_3.vehicle_types.GBFSVehicleTypes.class);
-                vehicleTypes = gbfsMapper.map(vehicleTypesV2, "fr");
+                var stationInfoV2 = MAPPER.readValue(
+                        feedBytes.get(GBFSFeed.Name.STATION_INFORMATION.toString().toLowerCase()),
+                        org.mobilitydata.gbfs.v2_3.station_information.GBFSStationInformation.class);
+                stationInformation = gbfsMapper.map(stationInfoV2, locale);
+                vehicleTypes = readOptionalVehicleTypes(feedBytes, version, locale);
             } else {
                 stationInformation = MAPPER.readValue(
                         feedBytes.get(GBFSFeed.Name.STATION_INFORMATION.toString().toLowerCase()),
@@ -218,9 +222,7 @@ public class GbfsParkingImporter {
                 systemInformation = MAPPER.readValue(
                         feedBytes.get(GBFSFeed.Name.SYSTEM_INFORMATION.toString().toLowerCase()),
                         GBFSSystemInformation.class);
-                vehicleTypes = MAPPER.readValue(
-                        feedBytes.get(GBFSFeed.Name.VEHICLE_TYPES.toString().toLowerCase()),
-                        GBFSVehicleTypes.class);
+                vehicleTypes = readOptionalVehicleTypes(feedBytes, version, null);
             }
         } catch (IOException ex) {
             String msg = "Could not parse one of the GBFS feed files (version: " + version + ")";
@@ -235,11 +237,42 @@ public class GbfsParkingImporter {
             checkNoDuplicatedIds(feedName(GBFSFeed.Name.VEHICLE_TYPES) + ".json", "vehicle_type_id",
                     vehicleTypes.getData().getVehicleTypes().stream().map(vehicleType -> vehicleType.getVehicleTypeId()).toList());
         }
+        checkVehicleTypesExist(stationInformation, vehicleTypes);
         checkFieldLengths(systemInformation, stationInformation);
         warnOnMissingCapacity(stationInformation);
         warnOnTruncatedAddress(stationInformation);
 
         return new GbfsParkingImportData(stationInformation, systemInformation, vehicleTypes);
+    }
+
+    private static boolean isGbfsV2(String version) {
+        return version != null && version.startsWith("2.");
+    }
+
+    /**
+     * vehicle_types is optional: when it is missing, was ignored because of its errors (see
+     * {@link #checkSchemaErrors}) or cannot be read, the stations are imported without it.
+     *
+     * @param locale language of the GBFS 2.x texts, ignored for GBFS 3.0
+     * @return the vehicle types, null when there are none
+     */
+    private GBFSVehicleTypes readOptionalVehicleTypes(Map<String, byte[]> feedBytes, String version, String locale) {
+        String key = feedName(GBFSFeed.Name.VEHICLE_TYPES);
+        byte[] data = feedBytes.get(key);
+        if (data == null) {
+            return null;
+        }
+        try {
+            if (isGbfsV2(version)) {
+                var vehicleTypesV2 = MAPPER.readValue(data, org.mobilitydata.gbfs.v2_3.vehicle_types.GBFSVehicleTypes.class);
+                return gbfsMapper.map(vehicleTypesV2, locale);
+            }
+            return MAPPER.readValue(data, GBFSVehicleTypes.class);
+        } catch (IOException ex) {
+            logger.warn("Could not parse {}.json (version: {}), ignored because this feed is optional", key, version, ex);
+            ImportWarnings.add(JobError.warning(AnalyzeImportErrorType.MISSING_DATA).withParam("file", key + ".json"));
+            return null;
+        }
     }
 
     /**
@@ -267,7 +300,10 @@ public class GbfsParkingImporter {
      * <li>invalid coordinates of a station: (0, 0), or out of range.</li>
      * </ul>
      * The other schema errors (wrong value, wrong format…) are reported as a single MISSING_DATA error, their detail
-     * is logged. The errors of the optional feeds are only warnings (see {@link #reportOptionalFeedErrorsAsWarnings}).
+     * is logged. The errors of the optional feeds are only warnings (see {@link #reportOptionalFeedErrorsAsWarnings}),
+     * as are the errors on the optional fields of the other feeds (see {@link #reportOptionalFieldErrorsAsWarnings}).
+     * <p>
+     * The invalid values of optional fields are removed from feedBytes, so that they are not imported.
      *
      * @throws GbfsFieldErrorException when at least one field is in error
      * @throws AnalyzeImportException  {@link AnalyzeImportErrorType#MISSING_DATA} when there are only other schema
@@ -292,7 +328,16 @@ public class GbfsParkingImporter {
             GbfsFieldErrorExtractor.Result result = GbfsFieldErrorExtractor.extract(key + ".json", res.errors(), feedBytes.get(key));
             if (OPTIONAL_FEEDS.contains(feed)) {
                 reportOptionalFeedErrorsAsWarnings(key, result);
+                if (!result.fieldErrors().isEmpty() || !result.otherErrors().isEmpty()) {
+                    feedBytes.remove(key);
+                } else {
+                    feedBytes.put(key, GbfsFieldErrorExtractor.removeInvalidOptionalValues(feedBytes.get(key), result.optionalFieldErrors()));
+                }
                 continue;
+            }
+            if (!result.optionalFieldErrors().isEmpty()) {
+                reportOptionalFieldErrorsAsWarnings(key, result.optionalFieldErrors());
+                feedBytes.put(key, GbfsFieldErrorExtractor.removeInvalidOptionalValues(feedBytes.get(key), result.optionalFieldErrors()));
             }
             fieldErrors.addAll(result.fieldErrors());
             otherErrors |= !result.otherErrors().isEmpty();
@@ -309,21 +354,33 @@ public class GbfsParkingImporter {
     }
 
     /**
-     * Non-blocking control: the errors of an optional feed (system_pricing_plans) are only reported as warnings, the
-     * rest of the GBFS feed is imported. The pricing plans in error are ignored: note that the pricing plans are
-     * currently only validated, they are not imported.
+     * Non-blocking control: the errors of an optional feed (system_pricing_plans, vehicle_types) are only reported as
+     * warnings, the rest of the GBFS feed is imported. An optional feed with errors on its required fields, or other
+     * schema errors, is ignored as a whole (the stations are then imported without vehicle types); the invalid values of
+     * its optional fields only are removed. Note that the pricing plans are currently only validated, they are not
+     * imported.
      */
     private static void reportOptionalFeedErrorsAsWarnings(String feed, GbfsFieldErrorExtractor.Result result) {
         String file = feed + ".json";
-        for (GbfsFieldError fieldError : result.fieldErrors()) {
+        List<GbfsFieldError> fieldErrors = Stream.concat(result.fieldErrors().stream(),
+                result.optionalFieldErrors().stream().map(GbfsFieldErrorExtractor.OptionalFieldError::fieldError)).toList();
+        for (GbfsFieldError fieldError : fieldErrors) {
             ImportWarnings.add(GbfsFieldErrorException.toJobError(fieldError, JobErrorSeverity.WARNING));
         }
         if (!result.otherErrors().isEmpty()) {
             ImportWarnings.add(JobError.warning(AnalyzeImportErrorType.MISSING_DATA).withParam("file", file));
         }
         logger.warn("{} contains error(s), ignored because this feed is optional:\n{}", file,
-                Stream.concat(result.fieldErrors().stream().map(Object::toString), result.otherErrors().stream().map(Object::toString))
+                Stream.concat(fieldErrors.stream().map(Object::toString), result.otherErrors().stream().map(Object::toString))
                         .collect(Collectors.joining("\n")));
+    }
+
+    private static void reportOptionalFieldErrorsAsWarnings(String feed, List<GbfsFieldErrorExtractor.OptionalFieldError> errors) {
+        for (GbfsFieldErrorExtractor.OptionalFieldError error : errors) {
+            ImportWarnings.add(GbfsFieldErrorException.toJobError(error.fieldError(), JobErrorSeverity.WARNING));
+        }
+        logger.warn("{}.json contains error(s) on optional fields, the invalid values are ignored:\n{}", feed,
+                errors.stream().map(Object::toString).collect(Collectors.joining("\n")));
     }
 
     /**
@@ -353,6 +410,52 @@ public class GbfsParkingImporter {
                 "Duplicated " + idField + " in " + file + ": " + String.join(", ", duplicated), file, idField, duplicates);
         logger.error(error.getMessage());
         throw error;
+    }
+
+    /**
+     * Blocking control: every vehicle type referenced by a station (vehicle_types_capacity, vehicle_docks_capacity)
+     * must be in vehicle_types.json. When vehicle_types.json is missing, or was ignored because of its errors, every
+     * reference is unknown. All the unknown references are reported at once, each pair (station, vehicle type) once.
+     *
+     * @throws GbfsUnknownVehicleTypeException when at least one referenced vehicle type is not found
+     */
+    private static void checkVehicleTypesExist(GBFSStationInformation stationInformation, GBFSVehicleTypes vehicleTypes) {
+        Set<String> knownIds = vehicleTypes == null || vehicleTypes.getData() == null || vehicleTypes.getData().getVehicleTypes() == null
+                ? Set.of()
+                : vehicleTypes.getData().getVehicleTypes().stream()
+                .map(vehicleType -> vehicleType.getVehicleTypeId())
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        List<GbfsUnknownVehicleTypeException.UnknownVehicleType> unknown = new ArrayList<>();
+        List<GBFSStation> stations = stationInformation.getData().getStations();
+        for (int i = 0; i < stations.size(); i++) {
+            GBFSStation station = stations.get(i);
+            Set<String> reported = new HashSet<>();
+            Map<String, List<List<String>>> referencesByField = new LinkedHashMap<>();
+            referencesByField.put("vehicle_types_capacity", station.getVehicleTypesCapacity() == null ? List.of()
+                    : station.getVehicleTypesCapacity().stream().map(capacity -> capacity.getVehicleTypeIds()).toList());
+            referencesByField.put("vehicle_docks_capacity", station.getVehicleDocksCapacity() == null ? List.of()
+                    : station.getVehicleDocksCapacity().stream().map(capacity -> capacity.getVehicleTypeIds()).toList());
+            for (Map.Entry<String, List<List<String>>> references : referencesByField.entrySet()) {
+                for (List<String> vehicleTypeIds : references.getValue()) {
+                    if (vehicleTypeIds == null) {
+                        continue;
+                    }
+                    for (String vehicleTypeId : vehicleTypeIds) {
+                        if (vehicleTypeId != null && !knownIds.contains(vehicleTypeId) && reported.add(vehicleTypeId)) {
+                            unknown.add(new GbfsUnknownVehicleTypeException.UnknownVehicleType(
+                                    station.getStationId(), i + 1, references.getKey(), vehicleTypeId));
+                        }
+                    }
+                }
+            }
+        }
+        if (!unknown.isEmpty()) {
+            GbfsUnknownVehicleTypeException error = new GbfsUnknownVehicleTypeException(
+                    feedName(GBFSFeed.Name.STATION_INFORMATION) + ".json", unknown);
+            logger.error(error.getMessage());
+            throw error;
+        }
     }
 
     /**
@@ -526,13 +629,13 @@ public class GbfsParkingImporter {
     }
 
     /**
-     * Blocking control: only the GBFS versions 2.3 and 3.0 are imported.
+     * Blocking control: only the GBFS versions 2.x and 3.0 are imported (an unknown version is rejected).
      * Note: the GBFS validator considers a gbfs.json file without "version" as a GBFS 1.0 file.
      *
      * @throws UnsupportedGbfsVersionException when the version of the gbfs.json file is not supported
      */
     private static void checkGbfsVersionIsSupported(String version) {
-        if (!SUPPORTED_GBFS_VERSIONS.contains(version)) {
+        if (!isGbfsV2(version) && !SUPPORTED_GBFS_VERSIONS.contains(version)) {
             UnsupportedGbfsVersionException error = new UnsupportedGbfsVersionException(version, SUPPORTED_GBFS_VERSIONS);
             logger.error(error.getMessage());
             throw error;

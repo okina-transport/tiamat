@@ -82,6 +82,8 @@ public class Job {
 
     private String provider;
 
+    private String version;
+
     @Enumerated(EnumType.STRING)
     private MergeMode mergeMode;
 
@@ -262,6 +264,14 @@ public class Job {
 
     public void setProvider(String provider) {
         this.provider = provider;
+    }
+
+    public String getVersion() {
+        return version;
+    }
+
+    public void setVersion(String version) {
+        this.version = version;
     }
 
     public MergeMode getMergeMode() {

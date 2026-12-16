@@ -16,7 +16,7 @@ public class UnsupportedGbfsVersionException extends AnalyzeImportException {
 
     public UnsupportedGbfsVersionException(String version, List<String> supportedVersions) {
         super(AnalyzeImportErrorType.UNSUPPORTED_GBFS_VERSION,
-                "Unsupported GBFS version: " + version + " (supported versions: " + String.join(", ", supportedVersions) + ")");
+                "Unsupported GBFS version: " + version + " (supported versions :  2.x," + String.join(", ", supportedVersions) + ")");
         this.version = version;
         this.supportedVersions = List.copyOf(supportedVersions);
     }

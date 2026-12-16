@@ -3,6 +3,7 @@ package org.rutebanken.tiamat.importer;
 import org.entur.gbfs.http.GBFSHttpClient;
 import org.entur.gbfs.mapper.GBFSMapperImpl;
 import org.entur.gbfs.validation.GbfsValidatorFactory;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.rutebanken.tiamat.model.job.AnalyzeImportError;
@@ -19,6 +20,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -58,16 +60,16 @@ class GbfsParkingImporterGbfsJsonCheckTest {
                                 .containsExactly(AnalyzeImportErrorType.NOT_GBFS_FILE));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"1.1", "2.0", "2.1", "2.2"})
-    void rejectsUnsupportedGbfsVersion(String version) throws IOException {
+    @Test
+    void rejectsUnsupportedGbfsVersion() throws IOException {
+        String version = "1.1";
         GbfsParkingImporter importer = importerServing(gbfsJsonV1OrV2(version));
 
         assertThatThrownBy(() -> importer.getGBFSParkingImportData(GBFS_URI))
                 .isInstanceOfSatisfying(UnsupportedGbfsVersionException.class, ex ->
                         assertThat(ex.toJobError()).isEqualTo(JobError.error(AnalyzeImportErrorType.UNSUPPORTED_GBFS_VERSION)
                                 .withParam("version", version)
-                                .withParam("supportedVersions", "2.3, 3.0")));
+                                .withParam("supportedVersions", "3.0")));
     }
 
     @ParameterizedTest
@@ -89,21 +91,50 @@ class GbfsParkingImporterGbfsJsonCheckTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"2.3", "3.0"})
-    void rejectsMissingRequiredFeedAndWarnsOnMissingPricingPlans(String version) throws IOException {
-        // system_information and station_information only: vehicle_types and system_pricing_plans are missing
+    void rejectsMissingRequiredFeedAndWarnsOnMissingOptionalFeeds(String version) throws IOException {
+        // system_information only: station_information, vehicle_types and system_pricing_plans are missing
         String gbfsJson = "3.0".equals(version) ? gbfsJsonV3() : gbfsJsonV1OrV2(version);
-        gbfsJson = gbfsJson.replaceAll(",\\s*\\{\"name\": \"vehicle_types\"[^}]*}", "");
+        gbfsJson = gbfsJson.replaceAll(",\\s*\\{\"name\": \"(station_information|vehicle_types)\"[^}]*}", "");
         GbfsParkingImporter importer = importerServing(gbfsJson);
+        AtomicReference<String> reportedVersion = new AtomicReference<>();
+        importer.onVersion(reportedVersion::set);
 
         ImportWarnings.start();
         Throwable thrown = catchThrowable(() -> importer.getGBFSParkingImportData(GBFS_URI));
         List<JobError> warnings = ImportWarnings.stop();
 
+        assertThat(reportedVersion).hasValue(version);
         assertThat(thrown).isInstanceOfSatisfying(MissingGbfsFeedException.class, ex ->
                 assertThat(ex.toJobErrors()).containsExactly(
-                        JobError.error(AnalyzeImportErrorType.MISSING_REQUIRED_GBFS_FEED).withParam("feed", "vehicle_types")));
+                        JobError.error(AnalyzeImportErrorType.MISSING_REQUIRED_GBFS_FEED).withParam("feed", "station_information")));
         assertThat(warnings).containsExactly(
-                JobError.warning(AnalyzeImportErrorType.MISSING_OPTIONAL_GBFS_FEED).withParam("feed", "system_pricing_plans"));
+                JobError.warning(AnalyzeImportErrorType.MISSING_OPTIONAL_GBFS_FEED).withParam("feed", "system_pricing_plans"),
+                JobError.warning(AnalyzeImportErrorType.MISSING_OPTIONAL_GBFS_FEED).withParam("feed", "vehicle_types"));
+    }
+
+    @Test
+    void rejectsUnsupportedGbfsVersionButReportsIt() throws IOException {
+        GbfsParkingImporter importer = importerServing(gbfsJsonV1OrV2("1.1"));
+        AtomicReference<String> reportedVersion = new AtomicReference<>();
+        importer.onVersion(reportedVersion::set);
+
+        ImportWarnings.start();
+        Throwable thrown = catchThrowable(() -> importer.getGBFSParkingImportData(GBFS_URI));
+        List<JobError> warnings = ImportWarnings.stop();
+
+        assertThat(thrown).isInstanceOf(UnsupportedGbfsVersionException.class);
+        // the version is reported even when it is not supported, but never as a warning
+        assertThat(reportedVersion).hasValue("1.1");
+        assertThat(warnings).isEmpty();
+    }
+
+    @Test
+    void rejectsGbfsJsonWithoutVersion() throws IOException {
+        String gbfsJsonWithoutVersion = gbfsJsonV1OrV2("1.1").replace(", \"version\": \"1.1\"", "");
+        GbfsParkingImporter importer = importerServing(gbfsJsonWithoutVersion);
+
+        assertThatThrownBy(() -> importer.getGBFSParkingImportData(GBFS_URI))
+                .isInstanceOf(UnsupportedGbfsVersionException.class);
     }
 
     private static GbfsParkingImporter importerServing(String content) throws IOException {

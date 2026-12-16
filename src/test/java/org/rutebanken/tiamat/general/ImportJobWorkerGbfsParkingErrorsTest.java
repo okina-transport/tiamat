@@ -202,10 +202,10 @@ class ImportJobWorkerGbfsParkingErrorsTest extends TiamatIntegrationTest {
     @Test
     void cancelsImportWhenGbfsVersionIsNotSupported() throws IOException {
         when(gbfsHttpClient.getData(any(URI.class))).thenAnswer(invocation -> new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8)));
-        FileValidationResult discoveryFileV22 = new FileValidationResult(
-                "gbfs", true, true, 0, null, "{}", "2.2", List.of());
+        FileValidationResult discoveryFileV11 = new FileValidationResult(
+                "gbfs", true, true, 0, null, "{}", "1.1", List.of());
         when(gbfsValidator.validate(anyMap()))
-                .thenReturn(new ValidationResult(new ValidationSummary("2.2", 0L, 0), Map.of("gbfs", discoveryFileV22)));
+                .thenReturn(new ValidationResult(new ValidationSummary("1.1", 0L, 0), Map.of("gbfs", discoveryFileV11)));
 
         long parkingsBefore = parkingRepository.count();
         long organisationsBefore = organisationRepository.count();
@@ -214,8 +214,10 @@ class ImportJobWorkerGbfsParkingErrorsTest extends TiamatIntegrationTest {
 
         assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
         assertThat(job.getErrors()).containsExactly(JobError.error(AnalyzeImportErrorType.UNSUPPORTED_GBFS_VERSION)
-                .withParam("version", "2.2")
-                .withParam("supportedVersions", "2.3, 3.0"));
+                .withParam("version", "1.1")
+                .withParam("supportedVersions", "3.0"));
+        // the version is saved in the job even when it is not supported
+        assertThat(job.getVersion()).isEqualTo("1.1");
         assertNothingImported(parkingsBefore, organisationsBefore);
     }
 
@@ -244,7 +246,8 @@ class ImportJobWorkerGbfsParkingErrorsTest extends TiamatIntegrationTest {
         assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
         assertThat(job.getErrors()).containsExactly(
                 JobError.error(AnalyzeImportErrorType.MISSING_REQUIRED_GBFS_FEED).withParam("feed", "station_information"),
-                JobError.error(AnalyzeImportErrorType.MISSING_REQUIRED_GBFS_FEED).withParam("feed", "vehicle_types"));
+                // vehicle_types is optional: its absence is only a warning
+                JobError.warning(AnalyzeImportErrorType.MISSING_OPTIONAL_GBFS_FEED).withParam("feed", "vehicle_types"));
         assertNothingImported(parkingsBefore, organisationsBefore);
     }
 
@@ -424,7 +427,8 @@ class ImportJobWorkerGbfsParkingErrorsTest extends TiamatIntegrationTest {
                         .withParam("entityId", "42")
                         .withParam("field", "lon")
                         .withParam("expected", "number"),
-                JobError.error(AnalyzeImportErrorType.INVALID_FORMAT_NUMBER)
+                // capacity is optional: its error is only a warning
+                JobError.warning(AnalyzeImportErrorType.INVALID_FORMAT_NUMBER)
                         .withParam("file", "station_information.json")
                         .withParam("entity", "station")
                         .withParam("entityId", "42")
@@ -490,6 +494,250 @@ class ImportJobWorkerGbfsParkingErrorsTest extends TiamatIntegrationTest {
                         .withParam("entityId", "PLAN_ABONNE")
                         .withParam("field", "currency"));
         assertThat(parkingRepository.count()).isEqualTo(parkingsBefore + 1);
+    }
+
+    @Test
+    void importsAndWarnsWhenOptionalFieldsAreInvalid() throws IOException {
+        Map<String, String> feeds = Map.of(
+                "gbfs.json", VALID_DISCOVERY_JSON,
+                "system_information.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {
+                          "system_id": "optional_fields_test", "languages": ["fr"], "name": [{"text": "Vélos test", "language": "fr"}],
+                          "opening_hours": "24/7", "feed_contact_email": "contact@example.com", "timezone": "Europe/Paris",
+                          "email": "not an email", "phone_number": "+33476000000"}}
+                        """,
+                "station_information.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {"stations": [
+                          {"station_id": "OPT_ST1", "name": [{"text": "Gare", "language": "fr"}], "lat": 45.19, "lon": 5.72, "capacity": 10,
+                           "rental_uris": {"ios": "not an uri", "web": "https://example.com/OPT_ST1"}}
+                        ]}}
+                        """,
+                "vehicle_types.json", BIKE_VEHICLE_TYPES,
+                "system_pricing_plans.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {"plans": []}}
+                        """);
+        when(gbfsHttpClient.getData(any(URI.class))).thenAnswer(invocation -> {
+            String path = ((URI) invocation.getArgument(0)).getPath();
+            String file = path.substring(path.lastIndexOf('/') + 1);
+            return new ByteArrayInputStream(feeds.get(file).getBytes(StandardCharsets.UTF_8));
+        });
+        FileValidationResult discoveryFile = new FileValidationResult(
+                "gbfs", true, true, 0, null, VALID_DISCOVERY_JSON, "3.0", List.of());
+        FileValidationResult valid = new FileValidationResult("x", true, true, 0, null, null, "3.0", List.of());
+        FileValidationResult systemInformationValidation = new FileValidationResult(
+                "system_information", true, true, 2, null, null, "3.0", List.of(
+                new FileValidationError("#/properties/data/properties/email", "#/data/email",
+                        "#/data/email: [not an email] is not a valid email address"),
+                new FileValidationError(null, "#/data", "#/data: required key [rental_apps] not found")));
+        FileValidationResult stationInformationValidation = new FileValidationResult(
+                "station_information", true, true, 1, null, null, "3.0", List.of(
+                new FileValidationError("#/properties/data/properties/stations/items/properties/rental_uris/properties/ios",
+                        "#/data/stations/0/rental_uris/ios", "#/data/stations/0/rental_uris/ios: Invalid URI")));
+        when(gbfsValidator.validate(anyMap())).thenReturn(
+                new ValidationResult(new ValidationSummary("3.0", 0L, 0), Map.of("gbfs", discoveryFile)),
+                new ValidationResult(new ValidationSummary("3.0", 0L, 3), Map.of(
+                        "system_information", systemInformationValidation,
+                        "station_information", stationInformationValidation,
+                        "vehicle_types", valid,
+                        "system_pricing_plans", valid)));
+
+        long parkingsBefore = parkingRepository.count();
+
+        Job job = runGbfsParkingImport();
+
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FINISHED);
+        assertThat(job.getErrors()).containsExactlyInAnyOrder(
+                JobError.warning(AnalyzeImportErrorType.MISSING_OPTIONAL_FIELD)
+                        .withParam("file", "system_information.json")
+                        .withParam("field", "email")
+                        .withParam("value", "not an email"),
+                JobError.warning(AnalyzeImportErrorType.MISSING_REQUIRED_FIELD)
+                        .withParam("file", "system_information.json")
+                        .withParam("field", "rental_apps"),
+                JobError.warning(AnalyzeImportErrorType.MISSING_OPTIONAL_FIELD)
+                        .withParam("file", "station_information.json")
+                        .withParam("entity", "station")
+                        .withParam("entityId", "OPT_ST1")
+                        .withParam("field", "rental_uris.ios")
+                        .withParam("value", "not an uri"));
+        assertThat(parkingRepository.count()).isEqualTo(parkingsBefore + 1);
+        // the invalid values are not imported, the valid ones are
+        assertThat(parkingRepository.findAll()).anySatisfy(parking -> {
+            assertThat(parking.getBookingUrl()).isEqualTo("https://example.com/OPT_ST1");
+            assertThat(parking.getRentalUriIos()).isNull();
+        });
+        assertThat(organisationRepository.findAll()).anySatisfy(organisation -> {
+            assertThat(organisation.getPhoneNumber()).isEqualTo("+33476000000");
+            assertThat(organisation.getEmail()).isNull();
+        });
+    }
+
+    @Test
+    void importsStationsWithoutVehicleTypesCapacityWhenVehicleTypesIsMissing() throws IOException {
+        String discoveryJson = VALID_DISCOVERY_JSON.replaceAll("\\s*\\{ \"name\": \"vehicle_types\"[^}]*},", "");
+        Map<String, String> feeds = Map.of(
+                "gbfs.json", discoveryJson,
+                "system_information.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {
+                          "system_id": "no_vehicle_types_test", "languages": ["fr"], "name": [{"text": "Vélos test", "language": "fr"}],
+                          "opening_hours": "24/7", "feed_contact_email": "contact@example.com", "timezone": "Europe/Paris"}}
+                        """,
+                "station_information.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {"stations": [
+                          {"station_id": "NO_VT_ST1", "name": [{"text": "Gare", "language": "fr"}], "lat": 45.19, "lon": 5.72, "capacity": 4}
+                        ]}}
+                        """,
+                "system_pricing_plans.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {"plans": []}}
+                        """);
+        mockFeeds(feeds, discoveryJson, Map.of());
+
+        long parkingsBefore = parkingRepository.count();
+
+        Job job = runGbfsParkingImport();
+
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FINISHED);
+        assertThat(job.getErrors()).containsExactly(
+                JobError.warning(AnalyzeImportErrorType.MISSING_OPTIONAL_GBFS_FEED).withParam("feed", "vehicle_types"));
+        assertThat(parkingRepository.count()).isEqualTo(parkingsBefore + 1);
+    }
+
+    @Test
+    void cancelsImportWhenStationsHaveVehicleTypesCapacityAndVehicleTypesIsMissing() throws IOException {
+        String discoveryJson = VALID_DISCOVERY_JSON.replaceAll("\\s*\\{ \"name\": \"vehicle_types\"[^}]*},", "");
+        Map<String, String> feeds = Map.of(
+                "gbfs.json", discoveryJson,
+                "system_information.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {
+                          "system_id": "no_vehicle_types_test", "languages": ["fr"], "name": [{"text": "Vélos test", "language": "fr"}],
+                          "opening_hours": "24/7", "feed_contact_email": "contact@example.com", "timezone": "Europe/Paris"}}
+                        """,
+                "station_information.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {"stations": [
+                          {"station_id": "NO_VT_ST1", "name": [{"text": "Gare", "language": "fr"}], "lat": 45.19, "lon": 5.72, "capacity": 4,
+                           "vehicle_types_capacity": [{"vehicle_type_ids": ["bike"], "count": 4}]}
+                        ]}}
+                        """,
+                "system_pricing_plans.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {"plans": []}}
+                        """);
+        mockFeeds(feeds, discoveryJson, Map.of());
+
+        long parkingsBefore = parkingRepository.count();
+        long organisationsBefore = organisationRepository.count();
+
+        Job job = runGbfsParkingImport();
+
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
+        assertThat(job.getErrors()).containsExactlyInAnyOrder(
+                JobError.error(AnalyzeImportErrorType.UNKNOWN_VEHICLE_TYPE)
+                        .withParam("file", "station_information.json")
+                        .withParam("entity", "station")
+                        .withParam("entityId", "NO_VT_ST1")
+                        .withParam("field", "vehicle_types_capacity")
+                        .withParam("vehicleTypeId", "bike"),
+                JobError.warning(AnalyzeImportErrorType.MISSING_OPTIONAL_GBFS_FEED).withParam("feed", "vehicle_types"));
+        assertNothingImported(parkingsBefore, organisationsBefore);
+    }
+
+    @Test
+    void cancelsImportWhenAStationReferencesAVehicleTypeMissingFromVehicleTypes() throws IOException {
+        Map<String, String> feeds = Map.of(
+                "gbfs.json", VALID_DISCOVERY_JSON,
+                "system_information.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {
+                          "system_id": "unknown_vehicle_type_test", "languages": ["fr"], "name": [{"text": "Vélos test", "language": "fr"}],
+                          "opening_hours": "24/7", "feed_contact_email": "contact@example.com", "timezone": "Europe/Paris"}}
+                        """,
+                "station_information.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {"stations": [
+                          {"station_id": "UNKNOWN_VT_ST1", "name": [{"text": "Gare", "language": "fr"}], "lat": 45.19, "lon": 5.72, "capacity": 4,
+                           "vehicle_types_capacity": [{"vehicle_type_ids": ["bike", "scooter"], "count": 4}],
+                           "vehicle_docks_capacity": [{"vehicle_type_ids": ["scooter", "cargo"], "count": 4}]}
+                        ]}}
+                        """,
+                "vehicle_types.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {"vehicle_types": [
+                          {"vehicle_type_id": "bike", "form_factor": "bicycle", "propulsion_type": "human"}
+                        ]}}
+                        """,
+                "system_pricing_plans.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {"plans": []}}
+                        """);
+        mockFeeds(feeds, VALID_DISCOVERY_JSON, Map.of());
+
+        long parkingsBefore = parkingRepository.count();
+        long organisationsBefore = organisationRepository.count();
+
+        Job job = runGbfsParkingImport();
+
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
+        // each unknown vehicle type is reported once per station
+        assertThat(job.getErrors()).containsExactly(
+                JobError.error(AnalyzeImportErrorType.UNKNOWN_VEHICLE_TYPE)
+                        .withParam("file", "station_information.json")
+                        .withParam("entity", "station")
+                        .withParam("entityId", "UNKNOWN_VT_ST1")
+                        .withParam("field", "vehicle_types_capacity")
+                        .withParam("vehicleTypeId", "scooter"),
+                JobError.error(AnalyzeImportErrorType.UNKNOWN_VEHICLE_TYPE)
+                        .withParam("file", "station_information.json")
+                        .withParam("entity", "station")
+                        .withParam("entityId", "UNKNOWN_VT_ST1")
+                        .withParam("field", "vehicle_docks_capacity")
+                        .withParam("vehicleTypeId", "cargo"));
+        assertNothingImported(parkingsBefore, organisationsBefore);
+    }
+
+    @Test
+    void cancelsImportWhenStationsReferenceVehicleTypesIgnoredBecauseOfTheirErrors() throws IOException {
+        Map<String, String> feeds = Map.of(
+                "gbfs.json", VALID_DISCOVERY_JSON,
+                "system_information.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {
+                          "system_id": "invalid_vehicle_types_test", "languages": ["fr"], "name": [{"text": "Vélos test", "language": "fr"}],
+                          "opening_hours": "24/7", "feed_contact_email": "contact@example.com", "timezone": "Europe/Paris"}}
+                        """,
+                "station_information.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {"stations": [
+                          {"station_id": "BAD_VT_ST1", "name": [{"text": "Gare", "language": "fr"}], "lat": 45.19, "lon": 5.72, "capacity": 4,
+                           "vehicle_types_capacity": [{"vehicle_type_ids": ["bike"], "count": 4}]}
+                        ]}}
+                        """,
+                // form_factor is missing
+                "vehicle_types.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {"vehicle_types": [
+                          {"vehicle_type_id": "bike", "propulsion_type": "human"}
+                        ]}}
+                        """,
+                "system_pricing_plans.json", """
+                        {"last_updated": "2025-01-01T00:00:00Z", "ttl": 60, "version": "3.0", "data": {"plans": []}}
+                        """);
+        FileValidationResult vehicleTypesValidation = new FileValidationResult(
+                "vehicle_types", true, true, 1, null, null, "3.0", List.of(
+                new FileValidationError(null, "#/data/vehicle_types/0", "#/data/vehicle_types/0: required key [form_factor] not found")));
+        mockFeeds(feeds, VALID_DISCOVERY_JSON, Map.of("vehicle_types", vehicleTypesValidation));
+
+        long parkingsBefore = parkingRepository.count();
+        long organisationsBefore = organisationRepository.count();
+
+        Job job = runGbfsParkingImport();
+
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
+        // the warning tells why vehicle_types.json was ignored
+        assertThat(job.getErrors()).containsExactlyInAnyOrder(
+                JobError.error(AnalyzeImportErrorType.UNKNOWN_VEHICLE_TYPE)
+                        .withParam("file", "station_information.json")
+                        .withParam("entity", "station")
+                        .withParam("entityId", "BAD_VT_ST1")
+                        .withParam("field", "vehicle_types_capacity")
+                        .withParam("vehicleTypeId", "bike"),
+                JobError.warning(AnalyzeImportErrorType.MISSING_REQUIRED_FIELD)
+                        .withParam("file", "vehicle_types.json")
+                        .withParam("entity", "vehicle_type")
+                        .withParam("entityId", "bike")
+                        .withParam("field", "form_factor"));
+        assertNothingImported(parkingsBefore, organisationsBefore);
     }
 
     @Test
@@ -630,6 +878,8 @@ class ImportJobWorkerGbfsParkingErrorsTest extends TiamatIntegrationTest {
                 .withParam("entityId", "42")
                 .withParam("field", "capacity"));
         assertThat(parkingRepository.count()).isEqualTo(parkingsBefore + 2);
+        // the version of the imported feed is saved in the job
+        assertThat(job.getVersion()).isEqualTo("3.0");
     }
 
     @Test
@@ -751,6 +1001,30 @@ class ImportJobWorkerGbfsParkingErrorsTest extends TiamatIntegrationTest {
                         "system_pricing_plans", valid)));
     }
 
+    /**
+     * Serves the given files; the validator considers them valid, except those given in validations.
+     */
+    private void mockFeeds(Map<String, String> feeds, String discoveryJson, Map<String, FileValidationResult> validations)
+            throws IOException {
+        when(gbfsHttpClient.getData(any(URI.class))).thenAnswer(invocation -> {
+            String path = ((URI) invocation.getArgument(0)).getPath();
+            String file = path.substring(path.lastIndexOf('/') + 1);
+            return new ByteArrayInputStream(feeds.get(file).getBytes(StandardCharsets.UTF_8));
+        });
+        FileValidationResult discoveryFile = new FileValidationResult(
+                "gbfs", true, true, 0, null, discoveryJson, "3.0", List.of());
+        Map<String, FileValidationResult> files = new java.util.HashMap<>();
+        for (String file : feeds.keySet()) {
+            String feed = file.replace(".json", "");
+            if (!"gbfs".equals(feed)) {
+                files.put(feed, validations.getOrDefault(feed, new FileValidationResult(feed, true, true, 0, null, null, "3.0", List.of())));
+            }
+        }
+        when(gbfsValidator.validate(anyMap())).thenReturn(
+                new ValidationResult(new ValidationSummary("3.0", 0L, 0), Map.of("gbfs", discoveryFile)),
+                new ValidationResult(new ValidationSummary("3.0", 0L, 0), files));
+    }
+
     private void mockDiscovery(String discoveryJson) throws IOException {
         when(gbfsHttpClient.getData(any(URI.class)))
                 .thenAnswer(invocation -> new ByteArrayInputStream(discoveryJson.getBytes(StandardCharsets.UTF_8)));
@@ -760,7 +1034,7 @@ class ImportJobWorkerGbfsParkingErrorsTest extends TiamatIntegrationTest {
                 .thenReturn(new ValidationResult(new ValidationSummary("3.0", 0L, 0), Map.of("gbfs", discoveryFile)));
     }
 
-    private void assertNothingImported(long parkingsBefore, long organisationsBefore) {
+        private void assertNothingImported(long parkingsBefore, long organisationsBefore) {
         assertThat(parkingRepository.count()).isEqualTo(parkingsBefore);
         assertThat(organisationRepository.count()).isEqualTo(organisationsBefore);
     }

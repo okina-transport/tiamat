@@ -3,7 +3,8 @@ package org.rutebanken.tiamat.externalapis.gbfs;
 import java.io.Serializable;
 
 /**
- * An error on a field of a GBFS file: missing required field, field which is not a number, or invalid coordinates.
+ * An error on a field of a GBFS file: missing required field, field which is not a number, invalid value of an
+ * optional field, or invalid coordinates.
  *
  * @param file     name of the file (ex: station_information.json)
  * @param kind     kind of error
@@ -34,6 +35,10 @@ public record GbfsFieldError(String file, Kind kind, String entity, String entit
          * an integer is expected (ex: capacity, count)
          */
         INVALID_INTEGER,
+        /**
+         * invalid value of an optional field, other than a number expected (ex: wrong email, URI or enum value)
+         */
+        INVALID,
         /**
          * invalid coordinates of a station: (0, 0), or out of the [-90, 90] / [-180, 180] ranges
          */

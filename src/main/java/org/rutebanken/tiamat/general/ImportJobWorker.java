@@ -183,6 +183,9 @@ public class ImportJobWorker implements Runnable {
             if (e instanceof GbfsFieldTooLongException gbfsFieldTooLongException) {
                 job.setErrors(gbfsFieldTooLongException.toJobErrors());
             }
+            if (e instanceof GbfsUnknownVehicleTypeException gbfsUnknownVehicleTypeException) {
+                job.setErrors(gbfsUnknownVehicleTypeException.toJobErrors());
+            }
             if (e instanceof GbfsNoStationException gbfsNoStationException) {
                 job.setErrors(List.of(gbfsNoStationException.toJobError()));
             }
@@ -325,6 +328,7 @@ public class ImportJobWorker implements Runnable {
     }
 
     private void launchGbfsParkingImport() {
+        gbfsParkingImporter.onVersion(job::setVersion);
         gbfsParkingImporter.importProcess(gbfsParkingImportParams);
     }
 

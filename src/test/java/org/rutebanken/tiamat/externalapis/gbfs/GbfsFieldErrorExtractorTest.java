@@ -13,7 +13,15 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.rutebanken.tiamat.externalapis.gbfs.GbfsFieldErrorExtractor.OptionalFieldError;
+import org.rutebanken.tiamat.model.job.AnalyzeImportErrorType;
+import org.rutebanken.tiamat.model.job.ImportWarnings;
+import org.rutebanken.tiamat.model.job.JobError;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.rutebanken.tiamat.externalapis.gbfs.GbfsFieldError.Kind.INVALID;
 import static org.rutebanken.tiamat.externalapis.gbfs.GbfsFieldError.Kind.INVALID_COORDINATES;
 import static org.rutebanken.tiamat.externalapis.gbfs.GbfsFieldError.Kind.INVALID_INTEGER;
 import static org.rutebanken.tiamat.externalapis.gbfs.GbfsFieldError.Kind.INVALID_NUMBER;
@@ -43,8 +51,10 @@ class GbfsFieldErrorExtractorTest {
         assertThat(result.fieldErrors()).containsExactlyInAnyOrder(
                 new GbfsFieldError("station_information.json", MISSING, "station", "42", 2, "lat"),
                 new GbfsFieldError("station_information.json", MISSING, "station", null, 3, "station_id"),
-                new GbfsFieldError("station_information.json", MISSING, "station", null, 3, "lon"),
-                new GbfsFieldError("station_information.json", MISSING, "station", "ST4", 4, "station_area.coordinates"));
+                new GbfsFieldError("station_information.json", MISSING, "station", null, 3, "lon"));
+        // station_area is optional: the incomplete station_area is only a warning, and is not removed
+        assertThat(result.optionalFieldErrors()).containsExactly(new OptionalFieldError(
+                new GbfsFieldError("station_information.json", MISSING, "station", "ST4", 4, "station_area.coordinates"), null));
         assertThat(result.otherErrors()).isEmpty();
     }
 
@@ -62,8 +72,11 @@ class GbfsFieldErrorExtractorTest {
 
         assertThat(result.fieldErrors()).containsExactlyInAnyOrder(
                 new GbfsFieldError("station_information.json", MISSING, "station", "42", 1, "lat"),
-                new GbfsFieldError("station_information.json", MISSING, "station", "42", 1, "name.language"),
-                new GbfsFieldError("station_information.json", MISSING, "station", "43", 2, "vehicle_types_capacity.count"));
+                new GbfsFieldError("station_information.json", MISSING, "station", "42", 1, "name.language"));
+        // the incomplete vehicle_types_capacity item is removed
+        assertThat(result.optionalFieldErrors()).containsExactly(new OptionalFieldError(
+                new GbfsFieldError("station_information.json", MISSING, "station", "43", 2, "vehicle_types_capacity.count"),
+                "/data/stations/1/vehicle_types_capacity/0"));
     }
 
     @Test
@@ -98,6 +111,21 @@ class GbfsFieldErrorExtractorTest {
     void keepsTheOtherErrorsApart() {
         String stationInformation = """
                 {"last_updated": %d, "ttl": 0, "version": "2.3", "data": {"stations": [
+                  {"station_id": "42", "name": 12, "lat": 45.1, "lon": 5.7}
+                ]}}
+                """.formatted(NOW);
+
+        GbfsFieldErrorExtractor.Result result = validateAndExtract("station_information", stationInformation);
+
+        assertThat(result.fieldErrors()).isEmpty();
+        assertThat(result.optionalFieldErrors()).isEmpty();
+        assertThat(result.otherErrors()).isNotEmpty();
+    }
+
+    @Test
+    void extractsInvalidValuesOfOptionalFields() {
+        String stationInformation = """
+                {"last_updated": %d, "ttl": 0, "version": "2.3", "data": {"stations": [
                   {"station_id": "42", "name": "B", "lat": 45.1, "lon": 5.7, "rental_methods": ["bitcoin"]}
                 ]}}
                 """.formatted(NOW);
@@ -105,7 +133,10 @@ class GbfsFieldErrorExtractorTest {
         GbfsFieldErrorExtractor.Result result = validateAndExtract("station_information", stationInformation);
 
         assertThat(result.fieldErrors()).isEmpty();
-        assertThat(result.otherErrors()).isNotEmpty();
+        assertThat(result.otherErrors()).isEmpty();
+        assertThat(result.optionalFieldErrors()).containsExactly(new OptionalFieldError(
+                new GbfsFieldError("station_information.json", INVALID, "station", "42", 1, "rental_methods", "bitcoin"),
+                "/data/stations/0/rental_methods/0"));
     }
 
     @Test
@@ -125,10 +156,15 @@ class GbfsFieldErrorExtractorTest {
                 new GbfsFieldError("station_information.json", INVALID_NUMBER, "station", "42", 1, "lon"),
                 new GbfsFieldError("station_information.json", INVALID_NUMBER, "station", "43", 2, "lat"),
                 new GbfsFieldError("station_information.json", INVALID_NUMBER, "station", "43", 2, "lon"),
-                new GbfsFieldError("station_information.json", INVALID_INTEGER, "station", "43", 2, "capacity"),
-                new GbfsFieldError("station_information.json", INVALID_NUMBER, "station", "44", 3, "lat"),
-                new GbfsFieldError("station_information.json", INVALID_INTEGER, "station", "44", 3, "capacity"),
-                new GbfsFieldError("station_information.json", INVALID_NUMBER, "station", "44", 3, "vehicle_type_capacity.bike"));
+                new GbfsFieldError("station_information.json", INVALID_NUMBER, "station", "44", 3, "lat"));
+        // capacity and vehicle_type_capacity are optional: their invalid values are removed
+        assertThat(result.optionalFieldErrors()).containsExactlyInAnyOrder(
+                new OptionalFieldError(new GbfsFieldError("station_information.json", INVALID_INTEGER, "station", "43", 2, "capacity"),
+                        "/data/stations/1/capacity"),
+                new OptionalFieldError(new GbfsFieldError("station_information.json", INVALID_INTEGER, "station", "44", 3, "capacity"),
+                        "/data/stations/2/capacity"),
+                new OptionalFieldError(new GbfsFieldError("station_information.json", INVALID_NUMBER, "station", "44", 3, "vehicle_type_capacity.bike"),
+                        "/data/stations/2/vehicle_type_capacity/bike"));
         assertThat(result.otherErrors()).isEmpty();
     }
 
@@ -143,9 +179,53 @@ class GbfsFieldErrorExtractorTest {
 
         GbfsFieldErrorExtractor.Result result = validateAndExtract("station_information", stationInformation);
 
-        assertThat(result.fieldErrors()).containsExactlyInAnyOrder(
-                new GbfsFieldError("station_information.json", INVALID_NUMBER, "station", "42", 1, "lon"),
-                new GbfsFieldError("station_information.json", INVALID_INTEGER, "station", "42", 1, "vehicle_types_capacity.count"));
+        assertThat(result.fieldErrors()).containsExactly(
+                new GbfsFieldError("station_information.json", INVALID_NUMBER, "station", "42", 1, "lon"));
+        // the whole vehicle_types_capacity item is removed, not only its count
+        assertThat(result.optionalFieldErrors()).containsExactly(new OptionalFieldError(
+                new GbfsFieldError("station_information.json", INVALID_INTEGER, "station", "42", 1, "vehicle_types_capacity.count"),
+                "/data/stations/0/vehicle_types_capacity/0"));
+    }
+
+    @Test
+    void removesTheItemsOfOptionalFieldsHoldingAnInvalidValue() throws Exception {
+        String stationInformation = """
+                {"last_updated": "%s", "ttl": 0, "version": "3.0", "data": {"stations": [
+                  {"station_id": "42", "name": [{"text": "B", "language": "fr"}], "lat": 45.1, "lon": 5.7,
+                   "vehicle_types_capacity": [{"vehicle_type_ids": ["bike"], "count": "abc"}, {"vehicle_type_ids": ["ebike"], "count": 2},
+                                              {"vehicle_type_ids": ["cargo"], "count": "x"}]}
+                ]}}
+                """.formatted(NOW_ISO);
+        byte[] bytes = stationInformation.getBytes(StandardCharsets.UTF_8);
+
+        GbfsFieldErrorExtractor.Result result = validateAndExtract("station_information", stationInformation);
+        byte[] cleaned = GbfsFieldErrorExtractor.removeInvalidOptionalValues(bytes, result.optionalFieldErrors());
+
+        JsonNode capacities = new ObjectMapper().readTree(cleaned).at("/data/stations/0/vehicle_types_capacity");
+        assertThat(capacities).hasSize(1);
+        assertThat(capacities.get(0).path("vehicle_type_ids").get(0).asText()).isEqualTo("ebike");
+        assertThat(capacities.get(0).path("count").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void convertsTextualCoordinatesOfAStationWithoutId() throws Exception {
+        String stationInformation = """
+                {"last_updated": "%s", "ttl": 0, "version": "3.0", "data": {"stations": [
+                  {"name": [{"text": "B", "language": "fr"}], "lat": "45.1", "lon": 5.7}
+                ]}}
+                """.formatted(NOW_ISO);
+
+        ImportWarnings.start();
+        byte[] converted = GbfsFieldErrorExtractor.convertTextualStationCoordinates(stationInformation.getBytes(StandardCharsets.UTF_8));
+        List<JobError> warnings = ImportWarnings.stop();
+
+        assertThat(new ObjectMapper().readTree(converted).at("/data/stations/0/lat").isNumber()).isTrue();
+        assertThat(warnings).containsExactly(JobError.warning(AnalyzeImportErrorType.INVALID_FORMAT_NUMBER)
+                .withParam("file", "station_information.json")
+                .withParam("entity", "station")
+                .withParam("position", "1")
+                .withParam("field", "lat")
+                .withParam("expected", "number"));
     }
 
     @Test

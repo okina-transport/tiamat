@@ -1,6 +1,7 @@
 -- Nettoyage des données orphelines laissées par l'ancien deleteAllParkings.
 --
--- Prérequis : schéma en V100 ou plus (tables day_type_days_of_week et day_type_holiday_types de V99,
+-- Prérequis : schéma en V101 ou plus (tables availability_condition_time_bands, availability_condition_operating_days
+-- et day_type_additional_properties de V101, day_type_days_of_week et day_type_holiday_types de V99,
 -- organisation_key_values de V97). Si une migration plus récente ajoute une table de référence,
 -- le contrôle de schéma ci-dessous arrête le script.
 --
@@ -126,6 +127,10 @@ BEGIN
         ('day_type_time_band', 'time_band_id'),
         ('day_type_days_of_week', 'day_type_id'),
         ('day_type_holiday_types', 'day_type_id'),
+        ('availability_condition_time_bands', 'availability_condition_id'),
+        ('availability_condition_time_bands', 'time_bands_id'),
+        ('availability_condition_operating_days', 'availability_condition_id'),
+        ('day_type_additional_properties', 'day_type_id'),
         -- parking_capacity
         ('parking_properties_spaces', 'spaces_id')
     ),
@@ -241,6 +246,12 @@ WHERE NOT EXISTS (
 DELETE FROM availability_condition_day_types
 WHERE availability_condition_id IN (SELECT id FROM temp_availability_condition_ids);
 
+DELETE FROM availability_condition_time_bands
+WHERE availability_condition_id IN (SELECT id FROM temp_availability_condition_ids);
+
+DELETE FROM availability_condition_operating_days
+WHERE availability_condition_id IN (SELECT id FROM temp_availability_condition_ids);
+
 DELETE FROM availability_condition
 WHERE id IN (SELECT id FROM temp_availability_condition_ids);
 
@@ -271,14 +282,20 @@ WHERE day_type_id IN (SELECT id FROM temp_unused_day_type_ids);
 DELETE FROM day_type_holiday_types
 WHERE day_type_id IN (SELECT id FROM temp_unused_day_type_ids);
 
+DELETE FROM day_type_additional_properties
+WHERE day_type_id IN (SELECT id FROM temp_unused_day_type_ids);
+
 DELETE FROM day_type
 WHERE id IN (SELECT id FROM temp_unused_day_type_ids);
 
--- time_bands qui ne sont plus utilisés par aucun day_type
 DELETE FROM time_band tb
 WHERE NOT EXISTS (
     SELECT 1 FROM day_type_time_band d
     WHERE d.time_band_id = tb.id
+)
+  AND NOT EXISTS (
+    SELECT 1 FROM availability_condition_time_bands a
+    WHERE a.time_bands_id = tb.id
 );
 
 -- ============================================================

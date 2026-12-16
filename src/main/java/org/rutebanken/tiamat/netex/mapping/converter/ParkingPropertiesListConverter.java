@@ -15,9 +15,11 @@
 
 package org.rutebanken.tiamat.netex.mapping.converter;
 
+import ma.glasnost.orika.MapperFacade;
 import ma.glasnost.orika.MappingContext;
 import ma.glasnost.orika.converter.BidirectionalConverter;
 import ma.glasnost.orika.metadata.Type;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.rutebanken.netex.model.*;
 import org.rutebanken.tiamat.model.ParkingProperties;
@@ -31,6 +33,8 @@ import java.util.List;
 @Component
 public class ParkingPropertiesListConverter extends BidirectionalConverter<List<ParkingProperties>, ParkingProperties_RelStructure> {
 
+    private static final ObjectFactory netexObjectFactory = new ObjectFactory();
+
     private static final Logger logger = LoggerFactory.getLogger(ParkingPropertiesListConverter.class);
 
     @Override
@@ -39,43 +43,53 @@ public class ParkingPropertiesListConverter extends BidirectionalConverter<List<
             return null;
         }
         ParkingProperties_RelStructure parkingProperties_relStructure = new ParkingProperties_RelStructure();
-        ParkingCapacities_RelStructure parkingCapacities_relStructure = new ParkingCapacities_RelStructure();
 
         logger.debug("Mapping {} parkingPropertiesList to netex", parkingPropertiesList.size());
 
-        parkingPropertiesList.forEach(parkingProperties -> {
-            List<ParkingCapacity> parkingCapacityList = new ArrayList<>();
-            parkingProperties.getSpaces().forEach(
-                    space -> {
-                        ParkingCapacity parkingCapacity = new ParkingCapacity();
-                        ParkingUserEnumeration netexParkingUserType = mapperFacade.map(space.getParkingUserType(), ParkingUserEnumeration.class);
-                        ParkingVehicleEnumeration netexParkingVehicleType = mapperFacade.map(space.getParkingVehicleType(), ParkingVehicleEnumeration.class);
-
-                        parkingCapacity.withParkingUserType(netexParkingUserType);
-                        parkingCapacity.withNumberOfSpaces(space.getNumberOfSpaces());
-                        parkingCapacity.withNumberOfSpacesWithRechargePoint(space.getNumberOfSpacesWithRechargePoint());
-                        parkingCapacity.withParkingVehicleType(netexParkingVehicleType);
-                        parkingCapacity.setId(space.getNetexId());
-                        parkingCapacity.setVersion(String.valueOf(space.getVersion()));
-                        parkingCapacityList.add(parkingCapacity);
-
-                    }
-            );
-
-            final List<ParkingUserEnumeration> parkingUserEnumerations = mapperFacade.mapAsList(parkingProperties.getParkingUserTypes(), ParkingUserEnumeration.class);
-            final List<ParkingVehicleEnumeration> netexParkingVehicleType = mapperFacade.mapAsList(parkingProperties.getParkingVehicleTypes(), ParkingVehicleEnumeration.class);
-
-            parkingCapacities_relStructure.getParkingCapacityRefOrParkingCapacity().addAll(parkingCapacityList);
-            parkingCapacities_relStructure.setModificationSet(ModificationSetEnumeration.ALL);
-            final org.rutebanken.netex.model.ParkingProperties netexParkingProperties = new org.rutebanken.netex.model.ParkingProperties();
-            netexParkingProperties.getParkingUserTypes().addAll(parkingUserEnumerations);
-            netexParkingProperties.getParkingVehicleTypes().addAll(netexParkingVehicleType);
-            netexParkingProperties.withSpaces(parkingCapacities_relStructure);
-            netexParkingProperties.setId(parkingProperties.getNetexId());
-            netexParkingProperties.setVersion(String.valueOf(parkingProperties.getVersion()));
-            parkingProperties_relStructure.getParkingProperties().add(netexParkingProperties);
-        });
+        parkingPropertiesList.forEach(parkingProperties ->
+                parkingProperties_relStructure.getParkingProperties().add(toNetexParkingProperties(parkingProperties, mapperFacade)));
         return parkingProperties_relStructure;
+    }
+
+    public static org.rutebanken.netex.model.ParkingProperties toNetexParkingProperties(ParkingProperties parkingProperties, MapperFacade mapperFacade) {
+        ParkingCapacities_RelStructure parkingCapacities_relStructure = new ParkingCapacities_RelStructure();
+        for (org.rutebanken.tiamat.model.ParkingCapacity space : CollectionUtils.emptyIfNull(parkingProperties.getSpaces())) {
+            ParkingCapacity parkingCapacity = new ParkingCapacity();
+            parkingCapacity.setId(space.getNetexId());
+            parkingCapacity.setVersion(String.valueOf(space.getVersion()));
+            parkingCapacity.withParkingUserType(mapperFacade.map(space.getParkingUserType(), ParkingUserEnumeration.class));
+            parkingCapacity.withParkingVehicleType(mapperFacade.map(space.getParkingVehicleType(), ParkingVehicleEnumeration.class));
+            if (StringUtils.isNotBlank(space.getTransportTypeRef())) {
+                parkingCapacity.withTransportTypeRef(netexObjectFactory.createTransportTypeRef(
+                        new TransportTypeRefStructure().withRef(space.getTransportTypeRef()).withVersion("any")));
+            }
+            parkingCapacity.withParkingStayType(mapperFacade.map(space.getParkingStayType(), ParkingStayEnumeration.class));
+            parkingCapacity.withNumberOfSpaces(space.getNumberOfSpaces());
+            parkingCapacity.withNumberOfSpacesWithRechargePoint(space.getNumberOfSpacesWithRechargePoint());
+            parkingCapacities_relStructure.getParkingCapacityRefOrParkingCapacity().add(parkingCapacity);
+        }
+
+        final org.rutebanken.netex.model.ParkingProperties netexParkingProperties = new org.rutebanken.netex.model.ParkingProperties();
+        netexParkingProperties.setId(parkingProperties.getNetexId());
+        netexParkingProperties.setVersion(String.valueOf(parkingProperties.getVersion()));
+        netexParkingProperties.getParkingUserTypes().addAll(mapperFacade.mapAsList(parkingProperties.getParkingUserTypes(), ParkingUserEnumeration.class));
+        netexParkingProperties.getParkingVehicleTypes().addAll(mapperFacade.mapAsList(parkingProperties.getParkingVehicleTypes(), ParkingVehicleEnumeration.class));
+        if (CollectionUtils.isNotEmpty(parkingProperties.getTransportTypeRefs())) {
+            TransportTypeRefs_RelStructure vehicleTypes = new TransportTypeRefs_RelStructure();
+            parkingProperties.getTransportTypeRefs().forEach(ref -> vehicleTypes.getTransportTypeRef().add(
+                    netexObjectFactory.createTransportTypeRef(new TransportTypeRefStructure().withRef(ref).withVersion("any"))));
+            netexParkingProperties.setVehicleTypes(vehicleTypes);
+        }
+        netexParkingProperties.getParkingStayList().addAll(mapperFacade.mapAsList(parkingProperties.getParkingStayList(), ParkingStayEnumeration.class));
+        netexParkingProperties.setMaximumStay(parkingProperties.getMaximumStay());
+        netexParkingProperties.setSecureParking(parkingProperties.getSecureParking());
+        netexParkingProperties.setBayGeometry(mapperFacade.map(parkingProperties.getBayGeometry(), BayGeometryEnumeration.class));
+        netexParkingProperties.setParkingVisibility(mapperFacade.map(parkingProperties.getParkingVisibility(), ParkingVisibilityEnumeration.class));
+        if (!parkingCapacities_relStructure.getParkingCapacityRefOrParkingCapacity().isEmpty()) {
+            parkingCapacities_relStructure.setModificationSet(ModificationSetEnumeration.ALL);
+            netexParkingProperties.withSpaces(parkingCapacities_relStructure);
+        }
+        return netexParkingProperties;
     }
 
     @Override

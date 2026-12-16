@@ -12,7 +12,8 @@
                          modification="new" version="2">
                 </Parking>
                 <GeneralOrganisation id="MOBI-ITI:GeneralOrganisation:1">
-                    <CompanyNumber>AZERTY</CompanyNumber>
+                    <CompanyNumber>12345678901234</CompanyNumber>
+                    <OrganisationType>operator</OrganisationType>
                 </GeneralOrganisation>
             </members>
         </GeneralFrame>

@@ -17,6 +17,7 @@ package org.rutebanken.tiamat.versioning.save;
 
 
 import org.rutebanken.tiamat.model.ParkingArea;
+import org.rutebanken.tiamat.model.ParkingBay;
 import org.rutebanken.tiamat.repository.ParkingAreasRepository;
 import org.rutebanken.tiamat.service.metrics.MetricsService;
 import org.rutebanken.tiamat.versioning.AccessibilityAssessmentVersionResolver;
@@ -69,6 +70,11 @@ public class ParkingAreasVersionedSaverService {
         newVersion.setValidBetween(null);
         versionIncrementor.initiateOrIncrement(newVersion);
         accessibilityAssessmentVersionResolver.resolveVersions(newVersion);
+        for (ParkingBay bay : newVersion.getBays()) {
+            bay.setParkingArea(newVersion);
+            versionIncrementor.initiateOrIncrement(bay);
+            accessibilityAssessmentVersionResolver.resolveVersions(bay);
+        }
 
         result = parkingAreasRepository.save(newVersion);
 

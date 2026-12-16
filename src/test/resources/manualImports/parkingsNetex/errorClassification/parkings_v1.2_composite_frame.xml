@@ -8,14 +8,14 @@
             <frames>
                 <GeneralFrame id="MOBIITI:GeneralFrame:NETEX_PARKING:LOC" version="1">
                     <TypeOfFrameRef ref="FR:TypeOfFrame:NETEX_PARKING"/>
-                    <members>
+                    <members><GeneralOrganisation id="TEST:Organisation:proprietaire" version="1"><CompanyNumber>12345678901234</CompanyNumber><OrganisationType>other</OrganisationType></GeneralOrganisation><ResponsibilitySet id="TEST:ResponsibilitySet:1" version="1"><roles><ResponsibilityRoleAssignment id="TEST:ResponsibilityRoleAssignment:1" version="1"><StakeholderRoleType>EntityLegalOwnership</StakeholderRoleType><ResponsibleOrganisationRef ref="TEST:Organisation:proprietaire" version="1"/></ResponsibilityRoleAssignment></roles></ResponsibilitySet>
                         <TypeOfFrame id="FR:TypeOfFrame:NETEX_PARKING" version="2.01:FR-NETEX_PARKING-1.0">
                             <Name>NETEX PARKING</Name>
                             <Description>Profil d'échange français NETEX ARRET</Description>
                         </TypeOfFrame>
                         <Parking changed="2024-04-03T13:18:04.368" created="2024-04-03T12:13:43.094"
                                  id="FR:40088:Parking:327:LOC"
-                                 modification="new" version="2">
+                                 modification="new" version="2" responsibilitySetRef="TEST:ResponsibilitySet:1"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:1" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                             <keyList>
                                 <KeyValue>
                                     <Key>imported-name</Key>

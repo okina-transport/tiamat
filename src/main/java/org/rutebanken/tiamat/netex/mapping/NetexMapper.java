@@ -24,6 +24,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.rutebanken.netex.model.*;
 import org.rutebanken.tiamat.importer.CityNameService;
 import org.rutebanken.tiamat.model.PlaceEquipment;
+import org.rutebanken.tiamat.model.SpecificParkingAreaUsageEnumeration;
 import org.rutebanken.tiamat.model.Value;
 import org.rutebanken.tiamat.netex.NetexUtils;
 import org.rutebanken.tiamat.netex.mapping.converter.QuayListConverter;
@@ -155,7 +156,8 @@ public class NetexMapper {
                 .exclude("typesOfPaymentMethod")
                 .exclude("polygon")
                 .exclude("vehicleEntrances")
-//                .exclude("parkingProperties")
+                .exclude("entrances")
+                .exclude("organisationRef")
                 .customize(new ParkingMapper(superIdPrefix))
                 .byDefault()
                 .register();
@@ -189,6 +191,8 @@ public class NetexMapper {
 
         mapperFactory.classMap(ParkingProperties.class, org.rutebanken.tiamat.model.ParkingProperties.class)
                 .exclude("spaces")
+                .exclude("vehicleTypes")
+                .exclude("transportTypeRefs")
                 .customize(new ParkingPropertyMapper())
                 .fieldBToA("netexId", "id")
                 .byDefault()
@@ -237,12 +241,29 @@ public class NetexMapper {
         mapperFactory.classMap(PostalAddress.class, org.rutebanken.tiamat.model.PostalAddress.class)
                 .exclude("id")
                 .exclude("version")
+                .exclude("street")
+                .exclude("town")
+                .exclude("addressLine2")
+                .exclude("buildingName")
+                .exclude("suburb")
+                .exclude("countryRef")
+                .exclude("countryName")
                 .customize(new PostalAddressMapper())
                 .byDefault()
                 .register();
 
 
         mapperFactory.classMap(CycleStorageEquipment.class, org.rutebanken.tiamat.model.CycleStorageEquipment.class)
+                .fieldBToA("netexId", "id")
+                .byDefault()
+                .register();
+
+        mapperFactory.classMap(VehicleChargingEquipment.class, org.rutebanken.tiamat.model.VehicleChargingEquipment.class)
+                .fieldBToA("netexId", "id")
+                .byDefault()
+                .register();
+
+        mapperFactory.classMap(RefuellingEquipment.class, org.rutebanken.tiamat.model.RefuellingEquipment.class)
                 .fieldBToA("netexId", "id")
                 .byDefault()
                 .register();
@@ -532,78 +553,34 @@ public class NetexMapper {
 
     public void parseToSetParkingProperties(org.rutebanken.netex.model.Parking netexParking, org.rutebanken.tiamat.model.Parking parking) {
         List<org.rutebanken.tiamat.model.ParkingProperties> parkingPropertiesList = new ArrayList<>();
-
         for (ParkingProperties parkingPropertiesElement : netexParking.getParkingProperties().getParkingProperties()) {
-
-            if (parkingPropertiesElement.getSpaces() != null){
-                List<org.rutebanken.tiamat.model.ParkingCapacity> parkingCapacities = parkingPropertiesElement
-                        .getSpaces()
-                        .getParkingCapacityRefOrParkingCapacity()
-                        .stream()
-                        .filter(parkingCapacity -> parkingCapacity instanceof ParkingCapacity)
-                        .map(parkingCapacity -> (ParkingCapacity) parkingCapacity)
-                        .map(this::mapToTiamatModel)
-                        .collect(Collectors.toList());
-
-                org.rutebanken.tiamat.model.ParkingProperties prop = mapToTiamatModel(parkingPropertiesElement);
-                prop.setSpaces(parkingCapacities);
-                parkingPropertiesList.add(prop);
-            }else{
-                // Creating empty space to be compliant to netex
-                org.rutebanken.tiamat.model.ParkingProperties prop = mapToTiamatModel(parkingPropertiesElement);
-                List<org.rutebanken.tiamat.model.ParkingCapacity> spaceList = new ArrayList<>();
-                org.rutebanken.tiamat.model.ParkingCapacity emptySpace = new org.rutebanken.tiamat.model.ParkingCapacity();
-
-                spaceList.add(emptySpace);
-                prop.setSpaces(spaceList);
-
-                parkingPropertiesList.add(prop);
-            }
-
+            parkingPropertiesList.add(mapToTiamatModel(parkingPropertiesElement));
         }
         parking.setParkingProperties(parkingPropertiesList);
     }
 
     public void parseToSetPlaceEquipments(org.rutebanken.netex.model.Parking netexParking, org.rutebanken.tiamat.model.Parking parking) {
-        PlaceEquipment placeEquipment = new PlaceEquipment();
-
-        for (JAXBElement<?> parkingEquipmentElement : netexParking.getPlaceEquipments().getInstalledEquipmentRefOrInstalledEquipment()) {
-            if (parkingEquipmentElement.getValue() instanceof CycleStorageEquipment equipment) {
-                org.rutebanken.tiamat.model.CycleStorageEquipment cycleStorageEquipment = mapToNetexModel(equipment);
-
-                if (netexParking.getPlaceEquipments() != null)
-                    cycleStorageEquipment.setNetexId(netexParking.getPlaceEquipments().getId());
-                if (equipment.getNumberOfSpaces() != null)
-                    cycleStorageEquipment.setNumberOfSpaces(equipment.getNumberOfSpaces());
-                if (equipment.getCycleStorageType() != null)
-                    cycleStorageEquipment.setCycleStorageType(org.rutebanken.tiamat.model.CycleStorageEnumeration.fromValue(equipment.getCycleStorageType().value()));
-
-                placeEquipment.setNetexId(null);
-                placeEquipment.getInstalledEquipment().add(cycleStorageEquipment);
-                parking.setPlaceEquipments(placeEquipment);
-            }
+        PlaceEquipment placeEquipment = parking.getPlaceEquipments();
+        if (placeEquipment == null || placeEquipment.getInstalledEquipment().isEmpty()) {
+            parking.setPlaceEquipments(null);
+            return;
         }
-        parking.setPlaceEquipments(placeEquipment);
-    }
-
-    private org.rutebanken.tiamat.model.ParkingCapacity mapToTiamatModel(ParkingCapacity parkingCapacity) {
-        return facade.map(parkingCapacity, org.rutebanken.tiamat.model.ParkingCapacity.class);
+        placeEquipment.setNetexId(null);
     }
 
     public void parseToSetParkingAreas(org.rutebanken.netex.model.Parking netexParking, org.rutebanken.tiamat.model.Parking parking) {
         List<org.rutebanken.tiamat.model.ParkingArea> parkingAreas = new ArrayList<>();
 
         for (JAXBElement<?> parkingAreaElement : netexParking.getParkingAreas().getParkingAreaRefOrParkingArea_()) {
-            if (parkingAreaElement.getValue() instanceof ParkingArea) {
-                org.rutebanken.tiamat.model.ParkingArea tiamatArea = mapToTiamatModel((ParkingArea) parkingAreaElement.getValue());
+            if (parkingAreaElement.getValue() instanceof ParkingArea parkingArea) {
+                parkingAreas.add(mapToTiamatModel(parkingArea));
+            } else if (parkingAreaElement.getValue() instanceof VehiclePoolingParkingArea vehiclePoolingParkingArea) {
+                org.rutebanken.tiamat.model.ParkingArea tiamatArea = mapToTiamatModel(NetexUtils.copyParkingArea(vehiclePoolingParkingArea, new ParkingArea()));
+                tiamatArea.setSpecificParkingAreaUsage(SpecificParkingAreaUsageEnumeration.CARPOOL);
                 parkingAreas.add(tiamatArea);
-            }
-            if (parkingAreaElement.getValue() instanceof VehiclePoolingParkingArea) {
-                org.rutebanken.tiamat.model.ParkingArea tiamatArea = mapToTiamatModel((VehiclePoolingParkingArea) parkingAreaElement.getValue());
-                parkingAreas.add(tiamatArea);
-            }
-            if (parkingAreaElement.getValue() instanceof VehicleSharingParkingArea) {
-                org.rutebanken.tiamat.model.ParkingArea tiamatArea = mapToTiamatModel((VehicleSharingParkingArea) parkingAreaElement.getValue());
+            } else if (parkingAreaElement.getValue() instanceof VehicleSharingParkingArea vehicleSharingParkingArea) {
+                org.rutebanken.tiamat.model.ParkingArea tiamatArea = mapToTiamatModel(NetexUtils.copyParkingArea(vehicleSharingParkingArea, new ParkingArea()));
+                tiamatArea.setSpecificParkingAreaUsage(SpecificParkingAreaUsageEnumeration.CARSHARE);
                 parkingAreas.add(tiamatArea);
             }
         }
@@ -614,9 +591,14 @@ public class NetexMapper {
         List<org.rutebanken.tiamat.model.TransportType> transportTypes = new ArrayList<>();
 
         for (var transportTypeRef : netexParking.getVehicleTypes().getTransportTypeRef()) {
-            var netexTransportType = transportTypeRefToTransportType.get(transportTypeRef.getValue().getRef());
+            String ref = transportTypeRef.getValue().getRef();
+            var netexTransportType = transportTypeRefToTransportType.get(ref);
             if (netexTransportType != null) {
                 transportTypes.add(facade.map(netexTransportType, org.rutebanken.tiamat.model.TransportType.class));
+            } else if (isExternalReference(transportTypeRef.getValue())) {
+                var referencedTransportType = new org.rutebanken.tiamat.model.TransportType();
+                referencedTransportType.setNetexId(ref);
+                transportTypes.add(referencedTransportType);
             }
         }
 
@@ -632,17 +614,18 @@ public class NetexMapper {
             var netexTopm = topmRefToTopm.get(topmRef.getRef());
             if (netexTopm != null) {
                 tpoms.add(facade.map(netexTopm, org.rutebanken.tiamat.model.TypeOfPaymentMethod.class));
-            } else if (StringUtils.isNotBlank(topmRef.getRef())) {
-                // TypeOfPaymentMethod not defined in the frame : keep the reference (ex: "VISA", "Mastercard")
+            } else if (isExternalReference(topmRef)) {
                 var tiamatTopm = new org.rutebanken.tiamat.model.TypeOfPaymentMethod();
-                tiamatTopm.setNetexId(StringUtils.countMatches(topmRef.getRef(), ":") == 2 ?
-                        topmRef.getRef() : superIdPrefix + ":TypeOfPaymentMethod:" + topmRef.getRef());
-                tiamatTopm.setName(new org.rutebanken.tiamat.model.EmbeddableMultilingualString(topmRef.getRef()));
+                tiamatTopm.setNetexId(topmRef.getRef());
                 tpoms.add(tiamatTopm);
             }
         }
 
         parking.setTypeOfPaymentMethods(tpoms);
+    }
+
+    public static boolean isExternalReference(VersionOfObjectRefStructure ref) {
+        return ref != null && StringUtils.isNotBlank(ref.getRef()) && StringUtils.isNotBlank(ref.getVersionRef());
     }
 
     public Parking mapToNetexModel(org.rutebanken.tiamat.model.Parking tiamatParking) {

@@ -15,8 +15,8 @@
 
 package org.rutebanken.tiamat.rest.graphql.types;
 
-import org.locationtech.jts.geom.Geometry;
 import graphql.schema.*;
+import org.locationtech.jts.geom.Geometry;
 import org.rutebanken.tiamat.exporter.params.ExportParams;
 import org.rutebanken.tiamat.model.*;
 import org.rutebanken.tiamat.model.identification.IdentifiedEntity;
@@ -86,7 +86,6 @@ public class CustomGraphQLTypes {
     public static GraphQLEnumType versionValidityEnumType = createCustomEnumType(ExportParams.VersionValidity.class.getSimpleName(), ExportParams.VersionValidity.class);
     public static GraphQLEnumType modificationEnumerationType = createCustomEnumType("ModificationEnumerationType", ModificationEnumeration.class);
     public static GraphQLEnumType parkingCoveredEnum = createCustomEnumType("CoveredEnumeration", CoveredEnumeration.class);
-    public static GraphQLEnumType typeOfParkingRefEnumeration = createCustomEnumType("TypeOfParkingRefEnumeration", TypeOfParkingRefEnumeration.class);
     public static GraphQLEnumType ticketingFacilityEnumeration = createCustomEnumType("TicketingFacilityEnumeration", TicketingFacilityEnumeration.class);
     public static GraphQLEnumType ticketingServiceFacilityEnumeration = createCustomEnumType("TicketingServiceFacilityEnumeration", TicketingServiceFacilityEnumeration.class);
     public static GraphQLEnumType daysOfWeekEnumeration = createCustomEnumType("DaysOfWeekEnumeration", DayOfWeekEnumeration.class);
@@ -1025,7 +1024,7 @@ public class CustomGraphQLTypes {
                         .type(GraphQLBoolean))
                 .field(newInputObjectField()
                         .name(TYPE_OF_PARKING_REF)
-                        .type(typeOfParkingRefEnumeration))
+                        .type(GraphQLString))
                 .field(newInputObjectField()
                         .name(REAL_TIME_OCCUPANCY_AVAILABLE)
                         .type(GraphQLBoolean))

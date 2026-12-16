@@ -29,14 +29,16 @@ import org.rutebanken.tiamat.exporter.async.NetexMappingIterator;
 import org.rutebanken.tiamat.exporter.async.ParentStopFetchingIterator;
 import org.rutebanken.tiamat.exporter.params.ExportParams;
 import org.rutebanken.tiamat.exporter.params.TiamatVehicleModeStopPlacetypeMapping;
+import org.rutebanken.tiamat.model.ParkingResponsibilityRole;
 import org.rutebanken.tiamat.model.TariffZone;
 import org.rutebanken.tiamat.model.TopographicPlace;
 import org.rutebanken.tiamat.model.VehicleModeEnumeration;
 import org.rutebanken.tiamat.model.job.Job;
 import org.rutebanken.tiamat.netex.NetexConstants;
-import org.rutebanken.tiamat.netex.mapping.NetexMapper;
 import org.rutebanken.tiamat.netex.id.NetexIdHelper;
+import org.rutebanken.tiamat.netex.mapping.NetexMapper;
 import org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper;
+import org.rutebanken.tiamat.netex.mapping.mapper.ParkingMapper;
 import org.rutebanken.tiamat.repository.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,9 +64,11 @@ import java.io.*;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static jakarta.xml.bind.JAXBContext.newInstance;
 import static org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper.EXTERNAL_REF;
@@ -335,7 +339,7 @@ public class StreamingPublicationDelivery {
         generalVersionFrameStructure.withGeneralFrameMemberOrDataManagedObjectOrEntity_Entity(filteredListMembers);
         netexGeneralFrame.withMembers(generalVersionFrameStructure);
 
-        PublicationDeliveryStructure publicationDeliveryStructure = publicationDeliveryExporter.createPublicationDelivery(netexGeneralFrame, "idSite", LocalDateTime.now());
+        PublicationDeliveryStructure publicationDeliveryStructure = publicationDeliveryExporter.createPublicationDelivery(netexGeneralFrame, superIdPrefix, LocalDateTime.now(ZoneOffset.UTC));
 
         Marshaller marshaller = createMarshaller();
         ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
@@ -726,6 +730,10 @@ public class StreamingPublicationDelivery {
         // ExportParams could be used for parkingExportMode.
         int parkingsCount = parkingRepository.countResult();
         Set<String> organisationIds = new HashSet<>();
+        Set<String> responsibilitySetIds = new HashSet<>();
+        Set<String> typeOfResponsibilityRoleIds = new HashSet<>();
+        Map<String, ZoneRefStructure> exportedParkingRefByRef = new HashMap<>();
+        Map<String, String> typeOfParkingNames = new LinkedHashMap<>();
         if (parkingsCount > 0) {
             // Only set parkings if they will exist during marshalling.
             logger.info("Parking count is {}, will create parking in publication delivery", parkingsCount);
@@ -738,40 +746,9 @@ public class StreamingPublicationDelivery {
                     operators.add(tp.getOperator());
                 }
                 Parking np = netexMapper.getFacade().map(tp, Parking.class);
-                if (tp.getSiret() != null && !tp.getSiret().isEmpty()) {
-                    String organisationId = this.superIdPrefix + ":Organisation:" + UUID.randomUUID();
-                    String responsabilitySetId = this.superIdPrefix + ":ResponsibilitySet:" + UUID.randomUUID();
-                    String responsibilityRoleAssignmentId = this.superIdPrefix + ":ResponsibilityRoleAssignment:" + UUID.randomUUID();
-                    GeneralOrganisation generalOrganisation = new GeneralOrganisation();
-                    generalOrganisation.setId(organisationId);
-                    generalOrganisation.setVersion("any");
-                    generalOrganisation.getOrganisationType().add(OrganisationTypeEnumeration.OTHER);
-                    generalOrganisation.setCompanyNumber(tp.getSiret());
-                    if (StringUtils.isNotEmpty(tp.getOperator())) {
-                        generalOrganisation.setName(new MultilingualString().withValue(tp.getOperator()));
-                    }
-                    listMembers.add(netexObjectFactory.createGeneralOrganisation(generalOrganisation));
-
-                    OrganisationRefStructure organisationRefStructure = new OrganisationRefStructure();
-                    organisationRefStructure.setRef(organisationId);
-
-                    ResponsibilityRoleAssignment_VersionedChildStructure responsibilityRoleAssignment = new ResponsibilityRoleAssignment_VersionedChildStructure();
-                    responsibilityRoleAssignment.setId(responsibilityRoleAssignmentId);
-                    responsibilityRoleAssignment.setVersion("any");
-                    responsibilityRoleAssignment.setResponsibleOrganisationRef(organisationRefStructure);
-                    responsibilityRoleAssignment.getStakeholderRoleType().add(StakeholderRoleTypeEnumeration.ENTITY_LEGAL_OWNERSHIP);
-
-                    ResponsibilityRoleAssignments_RelStructure responsibilityRoleAssignmentsRelStructure = new ResponsibilityRoleAssignments_RelStructure();
-                    responsibilityRoleAssignmentsRelStructure.getResponsibilityRoleAssignment().add(responsibilityRoleAssignment);
-
-                    ResponsibilitySet responsibilitySet = new ResponsibilitySet();
-                    responsibilitySet.setId(responsabilitySetId);
-                    responsibilitySet.setVersion("any");
-                    responsibilitySet.setRoles(responsibilityRoleAssignmentsRelStructure);
-                    listMembers.add(netexObjectFactory.createResponsibilitySet(responsibilitySet));
-
-                    np.setResponsibilitySetRef(responsibilitySet.getId());
-                }
+                exportResponsibilities(tp, np, listMembers, organisationIds, responsibilitySetIds, typeOfResponsibilityRoleIds);
+                exportParentParkingRef(tp, np, exportedParkingRefByRef);
+                translateTransportTypeRefs(tp, np);
                 org.rutebanken.tiamat.model.Organisation organisation = tp.getOrganisation();
                 if (organisation != null) {
                     String organisationId = organisation.getNetexId();
@@ -787,15 +764,16 @@ public class StreamingPublicationDelivery {
 
                     generalOrganisation.setContactDetails(contactStructure);
                     generalOrganisation.getOrganisationType().add(OrganisationTypeEnumeration.OPERATOR);
-                    generalOrganisation.setCompanyNumber(tp.getNetexId());
 
                     if (!organisationIds.contains(organisationId)) {
                         organisationIds.add(organisationId);
                         listMembers.add(netexObjectFactory.createGeneralOrganisation(generalOrganisation));
                     }
 
-                    OrganisationRefStructure organisationRefStructure = new OrganisationRefStructure();
-                    organisationRefStructure.setRef(organisationId);
+                    if (np.getOrganisationRef() == null) {
+                        np.setOrganisationRef(netexObjectFactory.createOrganisationRef(
+                                new OrganisationRefStructure().withRef(organisationId).withVersion("any")));
+                    }
                     if (np.getLocale() == null) {
                         LocaleStructure value = new LocaleStructure();
                         value.setTimeZone(organisation.getTimezone());
@@ -803,7 +781,9 @@ public class StreamingPublicationDelivery {
                         np.withLocale(value);
                     }
                     completeParkingUrl(np, organisation);
-                    np.setBookingUrl(organisation.getPurchaseUrl());
+                    if (StringUtils.isBlank(np.getBookingUrl())) {
+                        np.setBookingUrl(organisation.getPurchaseUrl());
+                    }
                     if (NetexIdHelper.PARKING_ID_PATTERN.matcher(tp.getNetexId()).matches()) {
                         np.setId(tp.getNetexId());
                     } else if (tp.getInsee() != null) {
@@ -813,6 +793,13 @@ public class StreamingPublicationDelivery {
                 if (CollectionUtils.isNotEmpty(tp.getTransportTypes())) {
                     TransportTypeRefs_RelStructure transportTypeRefs = netexObjectFactory.createTransportTypeRefs_RelStructure();
                     for (var transportType : tp.getTransportTypes()) {
+                        if (isReferenceOnly(transportType)) {
+                            transportTypeRefs.getTransportTypeRef().add(netexObjectFactory.createTransportTypeRef(
+                                    netexObjectFactory.createTransportTypeRefStructure()
+                                            .withRef(transportType.getNetexId())
+                                            .withVersionRef("any")));
+                            continue;
+                        }
                         refToTransportType.computeIfAbsent(transportType.getNetexId(), (k) ->
                                 netexObjectFactory.createTransportType(netexMapper.mapToNetexModel(transportType)));
                         var ttrs = refToTransportTypeRef.computeIfAbsent(transportType.getNetexId(), (k) ->
@@ -828,6 +815,12 @@ public class StreamingPublicationDelivery {
                 if (CollectionUtils.isNotEmpty(tp.getTypeOfPaymentMethods())) {
                     var topmRefs = netexObjectFactory.createTypeOfPaymentMethodRefs_RelStructure();
                     for (var topm : tp.getTypeOfPaymentMethods()) {
+                        if (topm.getName() == null && topm.getPaymentMethod() == null) {
+                            topmRefs.getTypeOfPaymentMethodRef().add(netexObjectFactory.createTypeOfPaymentMethodRef()
+                                    .withRef(topm.getNetexId())
+                                    .withVersionRef("any"));
+                            continue;
+                        }
                         refToTypeOfPaymentMethod.computeIfAbsent(topm.getNetexId(), (k) ->
                                 netexObjectFactory.createTypeOfPaymentMethod(netexMapper.mapToNetexModel(topm)));
                         var ttrs = refToTypeOfPaymentMethodRef.computeIfAbsent(topm.getNetexId(), (k) ->
@@ -839,28 +832,21 @@ public class StreamingPublicationDelivery {
                     }
                     np.setTypesOfPaymentMethod(topmRefs);
                 }
+                if (StringUtils.isNotBlank(tp.getParkingTypeRef())) {
+                    typeOfParkingNames.putIfAbsent(tp.getParkingTypeRef(), tp.getTypeOfParkingName());
+                }
                 listMembers.add(netexObjectFactory.createParking(np));
             }
 
             job.setOperators(operators);
-            TypeOfParking typeOfParkingSecureBikeParking = new TypeOfParking();
-            typeOfParkingSecureBikeParking.withVersion("any");
-            typeOfParkingSecureBikeParking.withId("SecureBikeParking");
-            typeOfParkingSecureBikeParking.withName(new MultilingualString().withValue("Secure Bike Parking"));
-
-            TypeOfParking typeOfParkingIndividualBox = new TypeOfParking();
-            typeOfParkingIndividualBox.withVersion("any");
-            typeOfParkingIndividualBox.withId("IndividualBox");
-            typeOfParkingIndividualBox.withName(new MultilingualString().withValue("Individual Box"));
-
-            TypeOfParking typeBikeParking = new TypeOfParking();
-            typeBikeParking.withVersion("any");
-            typeBikeParking.withId("BikeParking");
-            typeBikeParking.withName(new MultilingualString().withValue("Bike Parking"));
-
-            listMembers.add(netexObjectFactory.createTypeOfParking(typeBikeParking));
-            listMembers.add(netexObjectFactory.createTypeOfParking(typeOfParkingSecureBikeParking));
-            listMembers.add(netexObjectFactory.createTypeOfParking(typeOfParkingIndividualBox));
+            typeOfParkingNames.forEach((ref, importedName) -> {
+                String typeOfParkingName = importedName != null ? importedName : CSV_TYPE_OF_PARKING_NAMES.get(ref);
+                TypeOfParking typeOfParking = new TypeOfParking().withId(ref).withVersion("any");
+                if (typeOfParkingName != null) {
+                    typeOfParking.withName(new MultilingualString().withValue(typeOfParkingName));
+                }
+                listMembers.add(netexObjectFactory.createTypeOfParking(typeOfParking));
+            });
 
             if (!refToTransportType.isEmpty()) {
                 listMembers.addAll(refToTransportType.values());
@@ -870,7 +856,7 @@ public class StreamingPublicationDelivery {
                 listMembers.addAll(refToTypeOfPaymentMethod.values());
             }
 
-            logger.info("Adding {} typesOfParking in generalFrame");
+            logger.info("Adding {} typesOfParking in generalFrame", typeOfParkingNames.size());
         } else {
             logger.info("No parkings to export");
         }
@@ -889,19 +875,291 @@ public class StreamingPublicationDelivery {
                 .orElseGet(() -> tp.getNetexId().replace(this.superIdPrefix + ":PARKING:", ""));
     }
 
+    private static final Map<String, String> CSV_TYPE_OF_PARKING_NAMES = Map.of(
+            "BikeParking", "Bike Parking",
+            "SecureBikeParking", "Secure Bike Parking",
+            "IndividualBox", "Individual Box");
+
+    private static boolean isReferenceOnly(org.rutebanken.tiamat.model.TransportType transportType) {
+        return transportType.getName() == null && transportType.getDescription() == null && transportType.getTransportMode() == null;
+    }
+
     private void completeParkingUrl(Parking np, org.rutebanken.tiamat.model.Organisation organisation) {
         if (np.getPaymentByMobile() == null) {
-            PaymentByMobileStructure paymentByMobileStructure = new PaymentByMobileStructure();
-            if (StringUtils.isNotBlank(organisation.getAndroidStoreUri())) {
-                paymentByMobileStructure.setPaymentAppDownloadUrl(organisation.getAndroidStoreUri());
-            } else if (StringUtils.isNotBlank(organisation.getAndroidDiscoveryUri())) {
-                paymentByMobileStructure.setPaymentAppDownloadUrl(organisation.getAndroidDiscoveryUri());
-            } else if (StringUtils.isNotBlank(organisation.getIosStoreUri())) {
-                paymentByMobileStructure.setPaymentAppDownloadUrl(organisation.getIosStoreUri());
-            } else if (StringUtils.isNotBlank(organisation.getIosDiscoveryUri())) {
-                paymentByMobileStructure.setPaymentAppDownloadUrl(organisation.getIosDiscoveryUri());
+            Stream.of(organisation.getAndroidStoreUri(), organisation.getAndroidDiscoveryUri(),
+                            organisation.getIosStoreUri(), organisation.getIosDiscoveryUri())
+                    .filter(StringUtils::isNotBlank)
+                    .findFirst()
+                    .ifPresent(uri -> np.setPaymentByMobile(new PaymentByMobileStructure().withPaymentAppDownloadUrl(uri)));
+        }
+    }
+
+    private void exportResponsibilities(org.rutebanken.tiamat.model.Parking tp, Parking np,
+                                        List<JAXBElement<? extends EntityStructure>> listMembers,
+                                        Set<String> organisationIds, Set<String> responsibilitySetIds,
+                                        Set<String> typeOfResponsibilityRoleIds) {
+        if (!tp.getResponsibilityRoles().isEmpty()) {
+            exportResponsibilityRoles(tp, np, listMembers, organisationIds, responsibilitySetIds, typeOfResponsibilityRoleIds);
+            return;
+        }
+        String ownerSiret = StringUtils.trimToNull(tp.getSiret());
+        String operatorSiret = StringUtils.trimToNull(tp.getOperatorSiret());
+        if (ownerSiret == null && operatorSiret == null) {
+            return;
+        }
+
+        String ownerName = tp.getOwnerName();
+        String ownerType = tp.getOwnerOrganisationType();
+        if (ownerSiret != null && ownerName == null && ownerType == null && operatorSiret == null) {
+            ownerName = tp.getOperator();
+        }
+
+        ResponsibilityRoleAssignments_RelStructure roles = new ResponsibilityRoleAssignments_RelStructure();
+        List<String> responsibilitySetIdParts = new ArrayList<>();
+        if (ownerSiret != null) {
+            String ownerId = exportOrganisation(ownerSiret, ownerName, ownerType, listMembers, organisationIds);
+            roles.getResponsibilityRoleAssignment().add(roleAssignment(ownerId, StakeholderRoleTypeEnumeration.ENTITY_LEGAL_OWNERSHIP));
+            responsibilitySetIdParts.add(ownerSiret);
+        }
+        if (operatorSiret != null) {
+            String operatorId = exportOrganisation(operatorSiret, tp.getOperator(), tp.getOperatorOrganisationType(), listMembers, organisationIds);
+            roles.getResponsibilityRoleAssignment().add(roleAssignment(operatorId, StakeholderRoleTypeEnumeration.OPERATION));
+            responsibilitySetIdParts.add("OP" + operatorSiret);
+            np.setOrganisationRef(netexObjectFactory.createOrganisationRef(
+                    new OrganisationRefStructure().withRef(operatorId).withVersion("any")));
+        }
+
+        String responsibilitySetId = superIdPrefix + ":ResponsibilitySet:" + String.join("_", responsibilitySetIdParts);
+        if (responsibilitySetIds.add(responsibilitySetId)) {
+            roles.getResponsibilityRoleAssignment().forEach(role -> role.setId(
+                    superIdPrefix + ":ResponsibilityRoleAssignment:" + String.join("_", responsibilitySetIdParts) + "_"
+                            + role.getStakeholderRoleType().getFirst().value()));
+            listMembers.add(netexObjectFactory.createResponsibilitySet(new ResponsibilitySet()
+                    .withId(responsibilitySetId)
+                    .withVersion("any")
+                    .withRoles(roles)));
+        }
+        np.setResponsibilitySetRef(responsibilitySetId);
+    }
+
+    private void exportResponsibilityRoles(org.rutebanken.tiamat.model.Parking tp, Parking np,
+                                           List<JAXBElement<? extends EntityStructure>> listMembers,
+                                           Set<String> organisationIds, Set<String> responsibilitySetIds,
+                                           Set<String> typeOfResponsibilityRoleIds) {
+        ResponsibilityRoleAssignments_RelStructure roles = new ResponsibilityRoleAssignments_RelStructure();
+        List<String> signature = new ArrayList<>();
+        for (ParkingResponsibilityRole role : tp.getResponsibilityRoles()) {
+            OrganisationRefStructure organisationRef = exportRoleOrganisation(role, listMembers, organisationIds);
+            if (Boolean.TRUE.equals(role.getOperatorRef()) && organisationRef != null) {
+                np.setOrganisationRef(netexObjectFactory.createOrganisationRef(organisationRef));
             }
-            np.setPaymentByMobile(paymentByMobileStructure);
+            if (!Boolean.TRUE.equals(role.getResponsibilitySetRole())) {
+                continue;
+            }
+            ResponsibilityRoleAssignment_VersionedChildStructure roleAssignment = new ResponsibilityRoleAssignment_VersionedChildStructure();
+            roleAssignment.setVersion("any");
+            splitValues(role.getStakeholderRoleTypes()).forEach(value -> roleAssignment.getStakeholderRoleType().add(StakeholderRoleTypeEnumeration.fromValue(value)));
+            splitValues(role.getDataRoleTypes()).forEach(value -> roleAssignment.getDataRoleType().add(DataRoleTypeEnumeration.fromValue(value)));
+            if (role.getRoleDescription() != null) {
+                roleAssignment.setDescription(new MultilingualString().withValue(role.getRoleDescription()));
+            }
+            if (role.getTypeOfResponsibilityRoleRef() != null) {
+                roleAssignment.setTypeOfResponsibilityRoleRef(exportTypeOfResponsibilityRole(role, listMembers, typeOfResponsibilityRoleIds));
+            }
+            roleAssignment.setResponsibleOrganisationRef(organisationRef);
+            roles.getResponsibilityRoleAssignment().add(roleAssignment);
+            signature.add(role.getStakeholderRoleTypes() + "|" + role.getDataRoleTypes() + "|" + role.getTypeOfResponsibilityRoleRef()
+                    + "|" + role.getRoleDescription() + "|" + (organisationRef != null ? organisationRef.getRef() : null));
+        }
+        if (roles.getResponsibilityRoleAssignment().isEmpty()) {
+            return;
+        }
+        String responsibilitySetLocalId = UUID.nameUUIDFromBytes(String.join("#", signature).getBytes(StandardCharsets.UTF_8)).toString();
+        String responsibilitySetId = superIdPrefix + ":ResponsibilitySet:" + responsibilitySetLocalId;
+        if (responsibilitySetIds.add(responsibilitySetId)) {
+            for (int i = 0; i < roles.getResponsibilityRoleAssignment().size(); i++) {
+                roles.getResponsibilityRoleAssignment().get(i)
+                        .setId(superIdPrefix + ":ResponsibilityRoleAssignment:" + responsibilitySetLocalId + "-" + (i + 1));
+            }
+            listMembers.add(netexObjectFactory.createResponsibilitySet(new ResponsibilitySet()
+                    .withId(responsibilitySetId)
+                    .withVersion("any")
+                    .withRoles(roles)));
+        }
+        np.setResponsibilitySetRef(responsibilitySetId);
+    }
+
+    private TypeOfResponsibilityRoleRefStructure exportTypeOfResponsibilityRole(ParkingResponsibilityRole role,
+                                                                              List<JAXBElement<? extends EntityStructure>> listMembers,
+                                                                              Set<String> exportedTypesOfResponsibilityRole) {
+        String typeId = role.getTypeOfResponsibilityRoleRef();
+        if (!Boolean.FALSE.equals(role.getTypeOfResponsibilityRoleExternal())) {
+            TypeOfResponsibilityRoleRefStructure externalRef = new TypeOfResponsibilityRoleRefStructure().withRef(typeId);
+            return Boolean.TRUE.equals(role.getTypeOfResponsibilityRoleExternal()) ? externalRef.withVersionRef("any") : externalRef;
+        }
+        if (exportedTypesOfResponsibilityRole.add(typeId)) {
+            TypeOfResponsibilityRole typeOfResponsibilityRole = new TypeOfResponsibilityRole().withId(typeId).withVersion("any");
+            if (role.getTypeOfResponsibilityRoleName() != null) {
+                typeOfResponsibilityRole.setName(new MultilingualString().withValue(role.getTypeOfResponsibilityRoleName()));
+            }
+            if (role.getTypeOfResponsibilityRoleShortName() != null) {
+                typeOfResponsibilityRole.setShortName(new MultilingualString().withValue(role.getTypeOfResponsibilityRoleShortName()));
+            }
+            if (role.getTypeOfResponsibilityRoleDescription() != null) {
+                typeOfResponsibilityRole.setDescription(new MultilingualString().withValue(role.getTypeOfResponsibilityRoleDescription()));
+            }
+            if (role.getTypeOfResponsibilityRolePrivateCode() != null) {
+                typeOfResponsibilityRole.setPrivateCode(new PrivateCodeStructure().withValue(role.getTypeOfResponsibilityRolePrivateCode()));
+            }
+            listMembers.add(netexObjectFactory.createTypeOfResponsibilityRole(typeOfResponsibilityRole));
+        }
+        return new TypeOfResponsibilityRoleRefStructure().withRef(typeId).withVersion("any");
+    }
+
+    private OrganisationRefStructure exportRoleOrganisation(ParkingResponsibilityRole role,
+                                                            List<JAXBElement<? extends EntityStructure>> listMembers,
+                                                            Set<String> organisationIds) {
+        if (role.getOrganisationImportedId() == null) {
+            return null;
+        }
+        if (role.getCompanyNumber() == null) {
+            OrganisationRefStructure externalRef = new OrganisationRefStructure().withRef(role.getOrganisationImportedId());
+            return Boolean.TRUE.equals(role.getOrganisationExternal()) ? externalRef.withVersionRef("any") : externalRef;
+        }
+        String organisationId = superIdPrefix + ":Organisation:" + role.getCompanyNumber();
+        if (organisationIds.add(organisationId)) {
+            Organisation_VersionStructure organisation = switch (StringUtils.defaultString(role.getOrganisationNetexClass())) {
+                case "Authority" -> new Authority();
+                case "Operator" -> new Operator();
+                default -> new GeneralOrganisation();
+            };
+            organisation.setId(organisationId);
+            organisation.setVersion("any");
+            organisation.setCompanyNumber(role.getCompanyNumber());
+            if (role.getOrganisationName() != null) {
+                organisation.setName(new MultilingualString().withValue(role.getOrganisationName()));
+            }
+            if (role.getOrganisationShortName() != null) {
+                organisation.setShortName(new MultilingualString().withValue(role.getOrganisationShortName()));
+            }
+            if (role.getOrganisationLegalName() != null) {
+                organisation.setLegalName(new MultilingualString().withValue(role.getOrganisationLegalName()));
+            }
+            if (Stream.of(role.getContactPerson(), role.getEmail(), role.getPhone(), role.getFax(), role.getUrl(), role.getFurtherDetails())
+                    .anyMatch(Objects::nonNull)) {
+                ContactStructure contact = new ContactStructure()
+                        .withEmail(role.getEmail())
+                        .withPhone(role.getPhone())
+                        .withFax(role.getFax())
+                        .withUrl(role.getUrl());
+                if (role.getContactPerson() != null) {
+                    contact.setContactPerson(new MultilingualString().withValue(role.getContactPerson()));
+                }
+                if (role.getFurtherDetails() != null) {
+                    contact.setFurtherDetails(new MultilingualString().withValue(role.getFurtherDetails()));
+                }
+                organisation.setContactDetails(contact);
+            }
+            splitValues(role.getOrganisationTypes()).forEach(value -> organisation.getOrganisationType().add(OrganisationTypeEnumeration.fromValue(value)));
+            listMembers.add(switch (organisation) {
+                case Authority authority -> netexObjectFactory.createAuthority(authority);
+                case Operator operator -> netexObjectFactory.createOperator(operator);
+                default -> netexObjectFactory.createGeneralOrganisation((GeneralOrganisation) organisation);
+            });
+        }
+        return new OrganisationRefStructure().withRef(organisationId).withVersion("any");
+    }
+
+    private static List<String> splitValues(String values) {
+        return StringUtils.isBlank(values) ? List.of() : List.of(values.trim().split("\\s+"));
+    }
+
+    private String exportOrganisation(String siret, String name, String organisationType,
+                                      List<JAXBElement<? extends EntityStructure>> listMembers, Set<String> organisationIds) {
+        String organisationId = superIdPrefix + ":Organisation:" + siret;
+        if (organisationIds.add(organisationId)) {
+            GeneralOrganisation generalOrganisation = new GeneralOrganisation();
+            generalOrganisation.setId(organisationId);
+            generalOrganisation.setVersion("any");
+            generalOrganisation.setCompanyNumber(siret);
+            if (StringUtils.isNotBlank(name)) {
+                generalOrganisation.setName(new MultilingualString().withValue(name));
+            }
+            generalOrganisation.getOrganisationType().add(organisationType != null ?
+                    OrganisationTypeEnumeration.fromValue(organisationType) : OrganisationTypeEnumeration.OTHER);
+            listMembers.add(netexObjectFactory.createGeneralOrganisation(generalOrganisation));
+        }
+        return organisationId;
+    }
+
+    private static ResponsibilityRoleAssignment_VersionedChildStructure roleAssignment(String organisationId, StakeholderRoleTypeEnumeration role) {
+        ResponsibilityRoleAssignment_VersionedChildStructure roleAssignment = new ResponsibilityRoleAssignment_VersionedChildStructure();
+        roleAssignment.setVersion("any");
+        roleAssignment.setResponsibleOrganisationRef(new OrganisationRefStructure().withRef(organisationId).withVersion("any"));
+        roleAssignment.getStakeholderRoleType().add(role);
+        return roleAssignment;
+    }
+
+    private void exportParentParkingRef(org.rutebanken.tiamat.model.Parking tp, Parking np, Map<String, ZoneRefStructure> exportedParkingRefByRef) {
+        String parentRef = tp.getParentParkingRef();
+        if (StringUtils.isBlank(parentRef)) {
+            return;
+        }
+        ZoneRefStructure exportedParentRef = exportedParkingRefByRef.computeIfAbsent(parentRef, ref -> {
+            String parentNetexId = parkingRepository.findFirstByKeyValues(NetexIdMapper.ORIGINAL_ID_KEY, Set.of(ref));
+            org.rutebanken.tiamat.model.Parking parent = parkingRepository.findFirstByNetexIdOrderByVersionDesc(parentNetexId != null ? parentNetexId : ref);
+            return parent != null ?
+                    new ZoneRefStructure().withRef(ParkingMapper.toNetexParkingId(parent)).withVersion(String.valueOf(parent.getVersion())) :
+                    new ZoneRefStructure().withRef(ref);
+        });
+        np.setParentZoneRef(new ZoneRefStructure().withRef(exportedParentRef.getRef()).withVersion(exportedParentRef.getVersion()));
+    }
+
+    private void translateTransportTypeRefs(org.rutebanken.tiamat.model.Parking tp, Parking np) {
+        Map<String, org.rutebanken.tiamat.model.TransportType> transportTypeByRef = new HashMap<>();
+        CollectionUtils.emptyIfNull(tp.getTransportTypes()).forEach(transportType -> {
+            transportTypeByRef.put(transportType.getNetexId(), transportType);
+            transportType.getOriginalIds().forEach(originalId -> transportTypeByRef.put(originalId, transportType));
+        });
+        List<org.rutebanken.netex.model.ParkingProperties> parkingProperties = new ArrayList<>();
+        if (np.getParkingProperties() != null) {
+            parkingProperties.addAll(np.getParkingProperties().getParkingProperties());
+        }
+        if (np.getParkingAreas() != null) {
+            np.getParkingAreas().getParkingAreaRefOrParkingArea_().stream()
+                    .map(JAXBElement::getValue)
+                    .filter(ParkingArea_VersionStructure.class::isInstance)
+                    .flatMap(area -> ((ParkingArea_VersionStructure) area).getRest().stream())
+                    .map(JAXBElement::getValue)
+                    .filter(ParkingProperties_RelStructure.class::isInstance)
+                    .forEach(rel -> parkingProperties.addAll(((ParkingProperties_RelStructure) rel).getParkingProperties()));
+        }
+        for (var properties : parkingProperties) {
+            if (properties.getVehicleTypes() != null) {
+                properties.getVehicleTypes().getTransportTypeRef().forEach(ref ->
+                        translateRef(ref.getValue(), transportTypeByRef));
+            }
+            if (properties.getSpaces() != null) {
+                properties.getSpaces().getParkingCapacityRefOrParkingCapacity().stream()
+                        .filter(ParkingCapacity.class::isInstance)
+                        .map(ParkingCapacity.class::cast)
+                        .filter(capacity -> capacity.getTransportTypeRef() != null)
+                        .forEach(capacity -> translateRef(capacity.getTransportTypeRef().getValue(), transportTypeByRef));
+            }
+        }
+    }
+
+    private static void translateRef(VersionOfObjectRefStructure ref, Map<String, org.rutebanken.tiamat.model.TransportType> transportTypeByRef) {
+        org.rutebanken.tiamat.model.TransportType transportType = transportTypeByRef.get(ref.getRef());
+        if (transportType == null) {
+            return;
+        }
+        ref.setRef(transportType.getNetexId());
+        if (isReferenceOnly(transportType)) {
+            ref.setVersion(null);
+            ref.setVersionRef("any");
+        } else {
+            ref.setVersion(String.valueOf(transportType.getVersion()));
         }
     }
 

@@ -15,10 +15,9 @@
 
 package org.rutebanken.tiamat.model;
 
+import jakarta.persistence.*;
 import org.hibernate.annotations.Fetch;
 import org.hibernate.annotations.FetchMode;
-
-import jakarta.persistence.*;
 
 import javax.xml.datatype.Duration;
 import java.util.ArrayList;
@@ -40,11 +39,25 @@ public class ParkingProperties
     @ElementCollection(targetClass = ParkingVehicleEnumeration.class, fetch = FetchType.EAGER)
     protected List<ParkingVehicleEnumeration> parkingVehicleTypes;
 
-    @Transient
+    @Enumerated(EnumType.STRING)
+    @ElementCollection(targetClass = ParkingStayEnumeration.class, fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     protected List<ParkingStayEnumeration> parkingStayList;
 
-    @Transient
+    @Convert(converter = XmlDurationAttributeConverter.class)
     protected Duration maximumStay;
+
+    protected Boolean secureParking;
+
+    @Enumerated(EnumType.STRING)
+    protected BayGeometryEnumeration bayGeometry;
+
+    @Enumerated(EnumType.STRING)
+    protected ParkingVisibilityEnumeration parkingVisibility;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
+    protected List<String> transportTypeRefs = new ArrayList<>();
 
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     protected List<ParkingCapacity> spaces;
@@ -97,4 +110,39 @@ public class ParkingProperties
         this.charges = value;
     }
 
+
+    public Boolean getSecureParking() {
+        return secureParking;
+    }
+
+    public void setSecureParking(Boolean secureParking) {
+        this.secureParking = secureParking;
+    }
+
+    public BayGeometryEnumeration getBayGeometry() {
+        return bayGeometry;
+    }
+
+    public void setBayGeometry(BayGeometryEnumeration bayGeometry) {
+        this.bayGeometry = bayGeometry;
+    }
+
+    public ParkingVisibilityEnumeration getParkingVisibility() {
+        return parkingVisibility;
+    }
+
+    public void setParkingVisibility(ParkingVisibilityEnumeration parkingVisibility) {
+        this.parkingVisibility = parkingVisibility;
+    }
+
+    public List<String> getTransportTypeRefs() {
+        if (transportTypeRefs == null) {
+            transportTypeRefs = new ArrayList<>();
+        }
+        return transportTypeRefs;
+    }
+
+    public void setTransportTypeRefs(List<String> transportTypeRefs) {
+        this.transportTypeRefs = transportTypeRefs;
+    }
 }

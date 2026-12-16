@@ -37,13 +37,18 @@ public class DeleteService {
             "parking_parking_payment_methods",
             "parking_parking_payment_process",
             "parking_cards_accepted",
+            "parking_currencies_accepted",
+            "parking_validity_triggers",
+            "parking_responsibility_roles",
             "parking_type_of_payment_methods",
             "parking_parking_vehicle_types",
             "parking_transport_types",
             "parking_parking_properties",
             "parking_properties_spaces",
             "parking_properties_parking_vehicle_types",
-            "parking_properties_parking_user_types"
+            "parking_properties_parking_user_types",
+            "parking_properties_parking_stay_list",
+            "parking_properties_transport_type_refs"
     );
 
     /**
@@ -164,6 +169,10 @@ public class DeleteService {
         // 5. Availability conditions, puis les day types et time bands qui ne servent plus
         exec("DELETE FROM availability_condition_day_types " +
                 "WHERE availability_condition_id IN (SELECT id FROM temp_availability_condition_ids)");
+        exec("DELETE FROM availability_condition_time_bands " +
+                "WHERE availability_condition_id IN (SELECT id FROM temp_availability_condition_ids)");
+        exec("DELETE FROM availability_condition_operating_days " +
+                "WHERE availability_condition_id IN (SELECT id FROM temp_availability_condition_ids)");
         exec("DELETE FROM parking_availability_conditions");
         exec("DELETE FROM availability_condition WHERE id IN (SELECT id FROM temp_availability_condition_ids)");
         deleteUnusedDayTypesAndTimeBands("temp_parking_day_type_ids", "temp_parking_time_band_ids");
@@ -230,7 +239,9 @@ public class DeleteService {
                         "WHERE availability_condition_id IN (SELECT id FROM temp_availability_condition_ids)");
         createTempTable("temp_parking_time_band_ids",
                 "SELECT time_band_id FROM day_type_time_band " +
-                        "WHERE day_type_id IN (SELECT day_type_id FROM temp_parking_day_type_ids)");
+                        "WHERE day_type_id IN (SELECT day_type_id FROM temp_parking_day_type_ids) " +
+                        "UNION SELECT time_bands_id FROM availability_condition_time_bands " +
+                        "WHERE availability_condition_id IN (SELECT id FROM temp_availability_condition_ids)");
     }
 
     /** Tables, autres que les POI, dont les objets peuvent référencer un place equipment ({@code place_equipments_id}). */
@@ -263,9 +274,11 @@ public class DeleteService {
         exec("DELETE FROM day_type_time_band WHERE day_type_id IN (SELECT day_type_id FROM temp_unused_day_type_ids)");
         exec("DELETE FROM day_type_days_of_week WHERE day_type_id IN (SELECT day_type_id FROM temp_unused_day_type_ids)");
         exec("DELETE FROM day_type_holiday_types WHERE day_type_id IN (SELECT day_type_id FROM temp_unused_day_type_ids)");
+        exec("DELETE FROM day_type_additional_properties WHERE day_type_id IN (SELECT day_type_id FROM temp_unused_day_type_ids)");
         exec("DELETE FROM day_type WHERE id IN (SELECT day_type_id FROM temp_unused_day_type_ids)");
         exec("DELETE FROM time_band tb WHERE tb.id IN (SELECT time_band_id FROM " + timeBandIdsTable + ") " +
-                "AND NOT EXISTS (SELECT 1 FROM day_type_time_band dttb WHERE dttb.time_band_id = tb.id)");
+                "AND NOT EXISTS (SELECT 1 FROM day_type_time_band dttb WHERE dttb.time_band_id = tb.id) " +
+                "AND NOT EXISTS (SELECT 1 FROM availability_condition_time_bands actb WHERE actb.time_bands_id = tb.id)");
     }
 
     /** Supprime la table {@code <table>_alternative_names} et les alternative_name qu'elle référence. */

@@ -20,6 +20,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.rutebanken.netex.model.*;
 import org.rutebanken.tiamat.domain.Provider;
 import org.rutebanken.tiamat.general.AnalyzeImportException;
+import org.rutebanken.tiamat.importer.handler.ParkingFrameMembers;
 import org.rutebanken.tiamat.importer.handler.ParkingsImportHandler;
 import org.rutebanken.tiamat.importer.handler.PointOfInterestsImportHandler;
 import org.rutebanken.tiamat.importer.handler.StopPlacesImportHandler;
@@ -218,9 +219,16 @@ public class NetexImporter {
         List<Parking> tiamatParking = NetexUtils.getMembers(Parking.class, members);
         tiamatParking = filterIncorrectParkingLayout(tiamatParking);
         tiamatParking = filterDuplicateParkings(tiamatParking);
-        var transportTypes = NetexUtils.getMembers(TransportType.class, members);
+        var transportTypes = NetexUtils.getMembersInstanceOf(TransportType.class, members);
         var topms = NetexUtils.getMembers(TypeOfPaymentMethod.class, members);
-        parkingsImportHandler.handleParkingsGeneralFrame(tiamatParking, importParams, members, atomicInteger, generalOrganisations, responsibilitySets, transportTypes, topms);
+        var organisations = NetexUtils.getMembersInstanceOf(Organisation_VersionStructure.class, members);
+        var typesOfParking = NetexUtils.getMembers(TypeOfParking.class, members);
+        var dayTypes = NetexUtils.getMembers(DayType.class, members);
+        var operatingDays = NetexUtils.getMembers(OperatingDay.class, members);
+        var validityTriggers = NetexUtils.getMembers(ValidityTrigger.class, members);
+        var typesOfResponsibilityRole = NetexUtils.getMembers(TypeOfResponsibilityRole.class, members);
+        parkingsImportHandler.handleParkingsGeneralFrame(tiamatParking, importParams, members, atomicInteger,
+                new ParkingFrameMembers(organisations, responsibilitySets, transportTypes, topms, typesOfParking, dayTypes, operatingDays, validityTriggers, typesOfResponsibilityRole));
     }
 
     private List<Parking> filterDuplicateParkings(List<Parking> tiamatParking) {

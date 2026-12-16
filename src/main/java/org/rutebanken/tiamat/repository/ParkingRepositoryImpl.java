@@ -28,7 +28,6 @@ import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.rutebanken.tiamat.geo.GeometryTransformer;
-import static org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper.ORIGINAL_ID_KEY;
 import org.rutebanken.tiamat.model.*;
 import org.rutebanken.tiamat.repository.iterator.ScrollableResultIterator;
 import org.rutebanken.tiamat.repository.search.SearchHelper;
@@ -47,6 +46,8 @@ import org.springframework.transaction.annotation.Propagation;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
+
+import static org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper.ORIGINAL_ID_KEY;
 
 @Repository
 @Transactional
@@ -438,10 +439,15 @@ public class ParkingRepositoryImpl implements ParkingRepositoryCustom {
             Hibernate.initialize(parking.getPostalAddress());
             Hibernate.initialize(parking.getAvailabilityConditions());
             Hibernate.initialize(parking.getVehicleEntrances());
+            Hibernate.initialize(parking.getPassengerEntrances());
+            Hibernate.initialize(parking.getValidityTriggers());
+            Hibernate.initialize(parking.getResponsibilityRoles());
 
             if (parking.getAvailabilityConditions() != null){
                 for (AvailabilityCondition availabilityCondition : parking.getAvailabilityConditions()) {
                     Hibernate.initialize(availabilityCondition.getDayTypes());
+                    Hibernate.initialize(availabilityCondition.getTimeBands());
+                    Hibernate.initialize(availabilityCondition.getOperatingDays());
 
                     if (availabilityCondition.getDayTypes() != null){
                         for (DayType dayType : availabilityCondition.getDayTypes()) {
@@ -463,6 +469,9 @@ public class ParkingRepositoryImpl implements ParkingRepositoryCustom {
                     Hibernate.initialize(parkingArea.getAccessibilityAssessment());
                     Hibernate.initialize(parkingArea.getKeyValues());
                     Hibernate.initialize(parkingArea.getBays());
+                    if (parkingArea.getParkingProperties() != null) {
+                        Hibernate.initialize(parkingArea.getParkingProperties().getSpaces());
+                    }
 
                     parkingArea.getBays().forEach(bay -> {
                         bay.getKeyValues().values().forEach(value -> Hibernate.initialize(value.getItems()));
@@ -499,7 +508,9 @@ public class ParkingRepositoryImpl implements ParkingRepositoryCustom {
                     Hibernate.initialize(transportType.getKeyValues());
                     transportType.getKeyValues().values().forEach(value -> Hibernate.initialize(value.getItems()));
                     Hibernate.initialize(transportType.getPassengerCapacity());
-                    transportType.getPassengerCapacity().getKeyValues().values().forEach(value -> Hibernate.initialize(value.getItems()));
+                    if (transportType.getPassengerCapacity() != null) {
+                        transportType.getPassengerCapacity().getKeyValues().values().forEach(value -> Hibernate.initialize(value.getItems()));
+                    }
                 }
             }
 

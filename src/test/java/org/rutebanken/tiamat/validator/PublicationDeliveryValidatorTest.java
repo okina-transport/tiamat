@@ -63,13 +63,13 @@ class PublicationDeliveryValidatorTest {
         // Arrange
         var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_XML_MORE_THAN_3_PARKING_LEVELS));
         Errors errors = new BeanPropertyBindingResult(pd, "");
-        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), any(), eq(errors));
 
         // Act
         tested.validate(pd, errors);
 
         // Assert
-        Mockito.verify(mockParkingValidator, Mockito.times(4)).validate(any(), eq(errors));
+        Mockito.verify(mockParkingValidator, Mockito.times(4)).validate(any(), any(), eq(errors));
 
         var expectedErrors = errors.getFieldErrors().stream().filter(e -> Objects.equals(e.getCode(), VALIDATION_MAXIMUM_PARKING_DEPTH_EXCEEDED)).toList();
         assertEquals(1, expectedErrors.size(), "there should be one maximum parking depth validation error");
@@ -81,13 +81,13 @@ class PublicationDeliveryValidatorTest {
         // Arrange
         var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_XML_3_OR_LESS_PARKING_LEVELS));
         Errors errors = new BeanPropertyBindingResult(pd, "");
-        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), any(), eq(errors));
 
         // Act
         tested.validate(pd, errors);
 
         // Assert
-        Mockito.verify(mockParkingValidator, Mockito.times(6)).validate(any(), eq(errors));
+        Mockito.verify(mockParkingValidator, Mockito.times(6)).validate(any(), any(), eq(errors));
 
         var expectedErrors = errors.getFieldErrors().stream().filter(e -> Objects.equals(e.getCode(), VALIDATION_MAXIMUM_PARKING_DEPTH_EXCEEDED)).toList();
         assertEquals(0, expectedErrors.size(), "there should not be any maximum parking depth validation error");
@@ -98,7 +98,7 @@ class PublicationDeliveryValidatorTest {
         // Arrange
         var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_XML_ORGANISATION_INVALID));
         Errors errors = new BeanPropertyBindingResult(pd, "");
-        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), any(), eq(errors));
 
         // Act
         tested.validate(pd, errors);
@@ -114,7 +114,7 @@ class PublicationDeliveryValidatorTest {
         // Arrange
         var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_XML_ORGANISATION_VALID));
         Errors errors = new BeanPropertyBindingResult(pd, "");
-        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), any(), eq(errors));
 
         // Act
         tested.validate(pd, errors);
@@ -129,7 +129,7 @@ class PublicationDeliveryValidatorTest {
         // Arrange
         var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_XML_GENERAL_ORGANISATION_INVALID));
         Errors errors = new BeanPropertyBindingResult(pd, "");
-        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), any(), eq(errors));
 
         // Act
         tested.validate(pd, errors);
@@ -145,7 +145,7 @@ class PublicationDeliveryValidatorTest {
         // Arrange
         var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_XML_GENERAL_ORGANISATION_VALID));
         Errors errors = new BeanPropertyBindingResult(pd, "");
-        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), any(), eq(errors));
 
         // Act
         tested.validate(pd, errors);
@@ -160,7 +160,7 @@ class PublicationDeliveryValidatorTest {
         // Arrange
         var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_XML_TYPE_OF_FRAME_MISSING));
         Errors errors = new BeanPropertyBindingResult(pd, "");
-        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), any(), eq(errors));
 
         // Act
         tested.validate(pd, errors);
@@ -176,7 +176,7 @@ class PublicationDeliveryValidatorTest {
         // Arrange
         var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_XML_TYPE_OF_FRAME_INVALID));
         Errors errors = new BeanPropertyBindingResult(pd, "");
-        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), any(), eq(errors));
 
         // Act
         tested.validate(pd, errors);
@@ -202,7 +202,7 @@ class PublicationDeliveryValidatorTest {
         // Arrange
         var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_XML_TYPE_OF_FRAME_VALID));
         Errors errors = new BeanPropertyBindingResult(pd, "");
-        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), any(), eq(errors));
 
         // Act
         tested.validate(pd, errors);
@@ -218,7 +218,7 @@ class PublicationDeliveryValidatorTest {
         // Arrange
         var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_XML_TYPE_OF_FRAME_REF_INVALID));
         Errors errors = new BeanPropertyBindingResult(pd, "");
-        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), any(), eq(errors));
 
         // Act
         tested.validate(pd, errors);
@@ -236,7 +236,7 @@ class PublicationDeliveryValidatorTest {
         // Arrange
         var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_XML_TYPE_OF_FRAME_REF_ONLY_VALID));
         Errors errors = new BeanPropertyBindingResult(pd, "");
-        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), any(), eq(errors));
 
         // Act
         tested.validate(pd, errors);
@@ -265,13 +265,13 @@ class PublicationDeliveryValidatorTest {
         // Arrange
         var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_MISSING_FIELDS_IN_COMPOSITE_FRAME));
         Errors errors = new BeanPropertyBindingResult(pd, "");
-        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), any(), eq(errors));
 
         // Act
         tested.validate(pd, errors);
 
         // Assert
-        Mockito.verify(mockParkingValidator, Mockito.times(3)).validate(any(), eq(errors));
+        Mockito.verify(mockParkingValidator, Mockito.times(3)).validate(any(), any(), eq(errors));
     }
 
     @Test
@@ -279,7 +279,7 @@ class PublicationDeliveryValidatorTest {
         // Arrange
         var pd = unmarshaller.unmarshal(new FileInputStream(NETEX_PARKING_MORE_THAN_3_LEVELS_IN_SITE_FRAME));
         Errors errors = new BeanPropertyBindingResult(pd, "");
-        Mockito.doNothing().when(mockParkingValidator).validate(any(), eq(errors));
+        Mockito.doNothing().when(mockParkingValidator).validate(any(), any(), eq(errors));
 
         // Act
         tested.validate(pd, errors);

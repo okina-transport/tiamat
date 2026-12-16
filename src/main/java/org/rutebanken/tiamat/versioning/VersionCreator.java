@@ -15,7 +15,6 @@
 
 package org.rutebanken.tiamat.versioning;
 
-import org.locationtech.jts.geom.Point;
 import ma.glasnost.orika.CustomConverter;
 import ma.glasnost.orika.MapperFacade;
 import ma.glasnost.orika.MapperFactory;
@@ -23,7 +22,9 @@ import ma.glasnost.orika.MappingContext;
 import ma.glasnost.orika.converter.builtin.PassThroughConverter;
 import ma.glasnost.orika.impl.DefaultMapperFactory;
 import ma.glasnost.orika.metadata.Type;
+import org.locationtech.jts.geom.Point;
 import org.rutebanken.tiamat.model.*;
+import org.rutebanken.tiamat.netex.mapping.converter.XmlDurationConverter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,6 +75,9 @@ public class VersionCreator {
         // Organisation is a reference shared between parkings : keep the same (persisted) instance instead of a copy
         mapperFactory.getConverterFactory()
                 .registerConverter(new PassThroughConverter(Organisation.class));
+
+        mapperFactory.getConverterFactory()
+                .registerConverter(new XmlDurationConverter());
 
         mapperFactory.getConverterFactory()
                 .registerConverter(new CustomConverter<Instant, Instant>() {
@@ -127,6 +131,7 @@ public class VersionCreator {
                         WaitingRoomEquipment.class, SanitaryEquipment.class,
                         TicketingEquipment.class, ShelterEquipment.class,
                         CycleStorageEquipment.class, GeneralSign.class,
+                        VehicleChargingEquipment.class, RefuellingEquipment.class,
                         AlternativeName.class);
 
 

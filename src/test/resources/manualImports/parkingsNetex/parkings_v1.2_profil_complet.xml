@@ -1,0 +1,455 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PublicationDelivery xmlns="http://www.netex.org.uk/netex" version="1.1:FR-NETEX-2.2">
+    <PublicationTimestamp>2026-12-01T08:00:00Z</PublicationTimestamp>
+    <ParticipantRef>PROV1</ParticipantRef>
+    <dataObjects>
+        <GeneralFrame id="PROV1:GeneralFrame:NETEX_PARKING_20261201T080000Z:LOC" version="1">
+            <TypeOfFrameRef ref="FR:TypeOfFrame:NETEX_PARKING"/>
+            <members>
+                <GeneralOrganisation id="PROV1:Organisation:proprietaire" version="1">
+                    <CompanyNumber>21690123100011</CompanyNumber>
+                    <Name>Métropole de Lyon</Name>
+                    <OrganisationType>authority</OrganisationType>
+                </GeneralOrganisation>
+                <GeneralOrganisation id="PROV1:Organisation:exploitant" version="1">
+                    <CompanyNumber>44306184100047</CompanyNumber>
+                    <Name>Lyon Parc Auto</Name>
+                    <ContactDetails>
+                        <ContactPerson>Service clients</ContactPerson>
+                        <Email>contact@example.org</Email>
+                        <Phone>0472000000</Phone>
+                        <Url>https://www.example.org/lpa</Url>
+                        <FurtherDetails>Du lundi au samedi</FurtherDetails>
+                    </ContactDetails>
+                    <OrganisationType>operator</OrganisationType>
+                </GeneralOrganisation>
+                <Authority id="PROV1:Organisation:region" version="1">
+                    <CompanyNumber>23690001200015</CompanyNumber>
+                    <Name>Région</Name>
+                    <ShortName>RA</ShortName>
+                    <LegalName>Région Auvergne-Rhône-Alpes</LegalName>
+                    <ContactDetails>
+                        <Email>mobilite@example.org</Email>
+                    </ContactDetails>
+                    <OrganisationType>authority</OrganisationType>
+                </Authority>
+                <TypeOfResponsibilityRole id="PROV1:TypeOfResponsibilityRole:delegation" version="1">
+                    <Name>Délégation de service public</Name>
+                    <ShortName>DSP</ShortName>
+                    <Description>Contrat de délégation 2024-2034</Description>
+                    <PrivateCode>DSP-2024</PrivateCode>
+                </TypeOfResponsibilityRole>
+                <ResponsibilitySet id="PROV1:ResponsibilitySet:parkings" version="1">
+                    <roles>
+                        <ResponsibilityRoleAssignment id="PROV1:ResponsibilityRoleAssignment:proprietaire" version="1">
+                            <StakeholderRoleType>EntityLegalOwnership</StakeholderRoleType>
+                            <ResponsibleOrganisationRef ref="PROV1:Organisation:proprietaire" version="1"/>
+                        </ResponsibilityRoleAssignment>
+                        <ResponsibilityRoleAssignment id="PROV1:ResponsibilityRoleAssignment:exploitant" version="1">
+                            <StakeholderRoleType>Operation</StakeholderRoleType>
+                            <TypeOfResponsibilityRoleRef ref="FR:TypeOfResponsibilityRole:concession" versionRef="1"/>
+                            <ResponsibleOrganisationRef ref="PROV1:Organisation:exploitant" version="1"/>
+                        </ResponsibilityRoleAssignment>
+                        <ResponsibilityRoleAssignment id="PROV1:ResponsibilityRoleAssignment:planification" version="1">
+                            <Description>Planification de l'offre de stationnement</Description>
+                            <DataRoleType>creates</DataRoleType>
+                            <StakeholderRoleType>Planning</StakeholderRoleType>
+                            <TypeOfResponsibilityRoleRef ref="PROV1:TypeOfResponsibilityRole:delegation" version="1"/>
+                            <ResponsibleOrganisationRef ref="PROV1:Organisation:region" version="1"/>
+                        </ResponsibilityRoleAssignment>
+                    </roles>
+                </ResponsibilitySet>
+                <TransportType id="PROV1:TransportType:GPL" version="1">
+                    <Name>Véhicule GPL</Name>
+                    <FuelType>liquidGas</FuelType>
+                    <TransportMode>bus</TransportMode>
+                </TransportType>
+                <TypeOfPaymentMethod id="PROV1:TypeOfPaymentMethod:carteResident" version="1">
+                    <Name>Carte résident</Name>
+                    <PaymentMethod>travelCard</PaymentMethod>
+                </TypeOfPaymentMethod>
+                <TypeOfParking id="PROV1:TypeOfParking:parcRelaisVelo" version="1">
+                    <Name>Parc relais vélo</Name>
+                </TypeOfParking>
+                <ValidityTrigger id="PROV1:ValidityTrigger:travaux" version="1">
+                    <Name>Travaux de voirie</Name>
+                    <TriggerObjectRef ref="RoadWorks" nameOfRefClass="MiscellaneousReason"/>
+                </ValidityTrigger>
+                <OperatingDay id="PROV1:OperatingDay:20261231" version="1">
+                    <CalendarDate>2026-12-31</CalendarDate>
+                    <Name>Saint-Sylvestre</Name>
+                    <EarliestTime>18:00:00</EarliestTime>
+                    <DayLength>PT6H</DayLength>
+                </OperatingDay>
+                <DayType id="PROV1:DayType:samedi" version="1">
+                    <Name>Samedi</Name>
+                    <properties>
+                        <PropertyOfDay>
+                            <DaysOfWeek>Saturday</DaysOfWeek>
+                        </PropertyOfDay>
+                    </properties>
+                    <timebands>
+                        <Timeband id="PROV1:Timeband:samedi" version="1">
+                            <StartTime>08:00:00</StartTime>
+                            <EndTime>13:00:00</EndTime>
+                        </Timeband>
+                    </timebands>
+                </DayType>
+                <Parking id="FR:69123:Parking:complet:LOC" version="3" responsibilitySetRef="PROV1:ResponsibilitySet:parkings">
+                    <validityConditions>
+                        <ValidBetween>
+                            <FromDate>2025-06-01T00:00:00</FromDate>
+                            <ToDate>2030-12-31T00:00:00</ToDate>
+                        </ValidBetween>
+                        <AvailabilityCondition id="PROV1:AvailabilityCondition:ouverture" version="1">
+                            <FromDate>2026-01-01T00:00:00</FromDate>
+                            <ToDate>2027-12-31T23:59:59</ToDate>
+                            <IsAvailable>true</IsAvailable>
+                            <dayTypes>
+                                <DayType id="PROV1:DayType:semaine" version="1">
+                                    <properties>
+                                        <PropertyOfDay>
+                                            <DaysOfWeek>Monday Tuesday Wednesday Thursday Friday</DaysOfWeek>
+                                        </PropertyOfDay>
+                                    </properties>
+                                    <timebands>
+                                        <Timeband id="PROV1:Timeband:matin" version="1">
+                                            <StartTime>07:00:00</StartTime>
+                                            <EndTime>12:00:00</EndTime>
+                                        </Timeband>
+                                        <Timeband id="PROV1:Timeband:apresmidi" version="1">
+                                            <StartTime>14:00:00</StartTime>
+                                            <EndTime>00:00:00</EndTime>
+                                            <DayOffset>1</DayOffset>
+                                        </Timeband>
+                                    </timebands>
+                                </DayType>
+                                <DayTypeRef ref="PROV1:DayType:samedi" version="1"/>
+                                <DayType id="PROV1:DayType:dimanche" version="1">
+                                    <EarliestTime>09:30:00</EarliestTime>
+                                    <DayLength>PT4H</DayLength>
+                                    <properties>
+                                        <PropertyOfDay>
+                                            <DaysOfWeek>Sunday</DaysOfWeek>
+                                        </PropertyOfDay>
+                                    </properties>
+                                </DayType>
+                            </dayTypes>
+                        </AvailabilityCondition>
+                        <AvailabilityCondition id="PROV1:AvailabilityCondition:fermeture" version="1">
+                            <WithConditionRef ref="PROV1:ValidityTrigger:match" version="1"/>
+                            <IsAvailable>false</IsAvailable>
+                            <dayTypes>
+                                <DayType id="PROV1:DayType:feries" version="1">
+                                    <properties>
+                                        <PropertyOfDay>
+                                            <HolidayTypes>NationalHoliday</HolidayTypes>
+                                        </PropertyOfDay>
+                                        <PropertyOfDay>
+                                            <Name>Dimanches de marché en été</Name>
+                                            <DaysOfWeek>Sunday</DaysOfWeek>
+                                            <WeeksOfMonth>1 3</WeeksOfMonth>
+                                            <MonthOfYear>--07</MonthOfYear>
+                                            <HolidayTypes>SchoolDay</HolidayTypes>
+                                            <Seasons>Summer</Seasons>
+                                            <DayEvent>marketDay</DayEvent>
+                                            <Crowding>busy</Crowding>
+                                        </PropertyOfDay>
+                                    </properties>
+                                </DayType>
+                            </dayTypes>
+                        </AvailabilityCondition>
+                        <ValidityTrigger id="PROV1:ValidityTrigger:match" version="1">
+                            <Name>Jour de match</Name>
+                            <Description>Fermeture les soirs de match au stade</Description>
+                            <TriggerObjectRef ref="PublicEvent"/>
+                            <PrivateCode>MATCH</PrivateCode>
+                        </ValidityTrigger>
+                    </validityConditions>
+                    <keyList>
+                        <KeyValue>
+                            <Key>imported-name</Key>
+                            <Value>Parking complet</Value>
+                        </KeyValue>
+                    </keyList>
+                    <Name lang="fr">Parking Saint-Jean</Name>
+                    <ShortName lang="fr">P Saint-Jean</ShortName>
+                    <Description lang="fr">Parking en ouvrage ; accès par la rue Saint-Jean</Description>
+                    <PrivateCode type="local">SJ01</PrivateCode>
+                    <infoLinks>
+                        <InfoLink>https://www.example.org/parkings/saint-jean</InfoLink>
+                    </infoLinks>
+                    <Centroid>
+                        <Location>
+                            <Longitude>4.827100</Longitude>
+                            <Latitude>45.762400</Latitude>
+                        </Location>
+                    </Centroid>
+                    <Image>https://www.example.org/parkings/saint-jean.jpg</Image>
+                    <PostalAddress id="PROV1:PostalAddress:saint-jean" version="1">
+                        <CountryRef ref="fr"/>
+                        <CountryName>France</CountryName>
+                        <HouseNumber>12</HouseNumber>
+                        <BuildingName>Résidence Saint-Jean</BuildingName>
+                        <AddressLine1>12 rue Saint-Jean</AddressLine1>
+                        <AddressLine2>Entrée côté Saône</AddressLine2>
+                        <Street>rue Saint-Jean</Street>
+                        <Town>Lyon</Town>
+                        <Suburb>Vieux Lyon</Suburb>
+                        <PostCode>69005</PostCode>
+                        <PostCodeExtension>CEDEX 05</PostCodeExtension>
+                        <PostalRegion>69385</PostalRegion>
+                    </PostalAddress>
+                    <AccessibilityAssessment id="PROV1:AccessibilityAssessment:saint-jean" version="1">
+                        <MobilityImpairedAccess>partial</MobilityImpairedAccess>
+                        <limitations>
+                            <AccessibilityLimitation>
+                                <WheelchairAccess>true</WheelchairAccess>
+                                <StepFreeAccess>partial</StepFreeAccess>
+                                <VisualSignsAvailable>true</VisualSignsAvailable>
+                            </AccessibilityLimitation>
+                        </limitations>
+                    </AccessibilityAssessment>
+                    <PublicUse>all</PublicUse>
+                    <Covered>covered</Covered>
+                    <Gated>gatedArea</Gated>
+                    <Lighting>wellLit</Lighting>
+                    <AllAreasWheelchairAccessible>false</AllAreasWheelchairAccessible>
+                    <TopographicPlaceRef ref="FR:TopographicPlace:69385" versionRef="1"/>
+                    <OrganisationRef ref="PROV1:Organisation:exploitant" version="1"/>
+                    <entrances>
+                        <ParkingPassengerEntrance id="PROV1:ParkingPassengerEntrance:pietons" version="1">
+                            <Name lang="fr">Accès piétons quai</Name>
+                            <Description lang="fr">Escalier et ascenseur</Description>
+                            <Centroid>
+                                <Location>
+                                    <Longitude>4.827300</Longitude>
+                                    <Latitude>45.762600</Latitude>
+                                </Location>
+                            </Centroid>
+                            <SiteRef ref="FR:69123:Parking:complet:LOC" version="3"/>
+                            <PublicCode>P1</PublicCode>
+                            <EntranceType>door</EntranceType>
+                            <IsExternal>true</IsExternal>
+                            <IsEntry>true</IsEntry>
+                            <IsExit>true</IsExit>
+                            <Width>1.2</Width>
+                            <areas>
+                                <ParkingAreaRef ref="PROV1:ParkingArea:niveau0:LOC" version="1"/>
+                            </areas>
+                        </ParkingPassengerEntrance>
+                    </entrances>
+                    <placeEquipments id="PROV1:PlaceEquipments:saint-jean">
+                        <SanitaryEquipment id="PROV1:SanitaryEquipment:wc" version="1">
+                            <Gender>both</Gender>
+                            <SanitaryFacilityList>toilet wheelchairAccessToilet</SanitaryFacilityList>
+                        </SanitaryEquipment>
+                        <CycleStorageEquipment id="PROV1:CycleStorageEquipment:arceaux" version="1">
+                            <NumberOfSpaces>20</NumberOfSpaces>
+                            <CycleStorageType>racks</CycleStorageType>
+                        </CycleStorageEquipment>
+                        <VehicleChargingEquipment id="PROV1:VehicleChargingEquipment:bornes" version="1">
+                            <FreeRecharging>false</FreeRecharging>
+                            <ReservationRequired>true</ReservationRequired>
+                            <ReservationUrl>https://www.example.org/recharge</ReservationUrl>
+                            <MaximumPower>22000</MaximumPower>
+                            <GridVoltage>400</GridVoltage>
+                        </VehicleChargingEquipment>
+                        <RefuellingEquipment id="PROV1:RefuellingEquipment:gpl" version="1">
+                            <FuelType>liquidGas</FuelType>
+                        </RefuellingEquipment>
+                    </placeEquipments>
+                    <PublicCode>SJ</PublicCode>
+                    <ParkingType>other</ParkingType>
+                    <TypeOfParkingRef ref="PROV1:TypeOfParking:parcRelaisVelo" version="1"/>
+                    <ParkingVehicleTypes>car other</ParkingVehicleTypes>
+                    <vehicleTypes>
+                        <TransportTypeRef ref="PROV1:TransportType:GPL" version="1"/>
+                    </vehicleTypes>
+                    <ParkingLayout>multistorey</ParkingLayout>
+                    <NumberOfParkingLevels>2</NumberOfParkingLevels>
+                    <PrincipalCapacity>300</PrincipalCapacity>
+                    <TotalCapacity>320</TotalCapacity>
+                    <OvernightParkingPermitted>true</OvernightParkingPermitted>
+                    <ProhibitedForHazardousMaterials>true</ProhibitedForHazardousMaterials>
+                    <RechargingAvailable>true</RechargingAvailable>
+                    <Secure>false</Secure>
+                    <RealTimeOccupancyAvailable>true</RealTimeOccupancyAvailable>
+                    <ParkingPaymentProcess>payAtExitBoothManualCollection payByMobileDevice</ParkingPaymentProcess>
+                    <PaymentMethods>cash creditCard</PaymentMethods>
+                    <typesOfPaymentMethod>
+                        <TypeOfPaymentMethodRef ref="PROV1:TypeOfPaymentMethod:carteResident" version="1"/>
+                    </typesOfPaymentMethod>
+                    <DefaultCurrency>EUR</DefaultCurrency>
+                    <CurrenciesAccepted>EUR CHF</CurrenciesAccepted>
+                    <CardsAccepted>CB VISA</CardsAccepted>
+                    <ParkingReservation>reservationAllowed</ParkingReservation>
+                    <BookingUrl>https://www.example.org/reservation</BookingUrl>
+                    <PaymentByMobile>
+                        <PhoneNumberToPay>0102030405</PhoneNumberToPay>
+                        <SupportPhoneNumber>0607080910</SupportPhoneNumber>
+                        <PaymentUrl>https://www.example.org/paiement</PaymentUrl>
+                        <PaymentAppDownloadUrl>https://www.example.org/application</PaymentAppDownloadUrl>
+                    </PaymentByMobile>
+                    <FreeParkingOutOfHours>false</FreeParkingOutOfHours>
+                    <parkingProperties>
+                        <ParkingProperties id="PROV1:ParkingProperties:global" version="1">
+                            <ParkingUserTypes>allUsers registeredDisabled</ParkingUserTypes>
+                            <ParkingVehicleTypes>car other</ParkingVehicleTypes>
+                            <vehicleTypes>
+                                <TransportTypeRef ref="PROV1:TransportType:GPL" version="1"/>
+                            </vehicleTypes>
+                            <ParkingStayList>shortStay longTerm</ParkingStayList>
+                            <MaximumStay>PT24H</MaximumStay>
+                            <SecureParking>false</SecureParking>
+                            <BayGeometry>orthogonal</BayGeometry>
+                            <ParkingVisibility>demarcated</ParkingVisibility>
+                            <spaces>
+                                <ParkingCapacity id="PROV1:ParkingCapacity:tous" version="1">
+                                    <ParkingUserType>allUsers</ParkingUserType>
+                                    <ParkingVehicleType>car</ParkingVehicleType>
+                                    <ParkingStayType>shortStay</ParkingStayType>
+                                    <NumberOfSpaces>300</NumberOfSpaces>
+                                    <NumberOfSpacesWithRechargePoint>12</NumberOfSpacesWithRechargePoint>
+                                </ParkingCapacity>
+                                <ParkingCapacity id="PROV1:ParkingCapacity:gpl" version="1">
+                                    <ParkingUserType>allUsers</ParkingUserType>
+                                    <ParkingVehicleType>other</ParkingVehicleType>
+                                    <TransportTypeRef ref="PROV1:TransportType:GPL" version="1"/>
+                                    <ParkingStayType>longTerm</ParkingStayType>
+                                    <NumberOfSpaces>20</NumberOfSpaces>
+                                </ParkingCapacity>
+                            </spaces>
+                        </ParkingProperties>
+                    </parkingProperties>
+                    <parkingAreas>
+                        <ParkingArea id="PROV1:ParkingArea:niveau0:LOC" version="1">
+                            <Name lang="fr">Niveau 0</Name>
+                            <Description lang="fr">Places PMR et P+R</Description>
+                            <placeTypes>
+                                <TypeOfPlaceRef ref="parkAndRide"/>
+                            </placeTypes>
+                            <Image>https://www.example.org/parkings/niveau0.jpg</Image>
+                            <AccessibilityAssessment id="PROV1:AccessibilityAssessment:niveau0" version="1">
+                                <MobilityImpairedAccess>true</MobilityImpairedAccess>
+                            </AccessibilityAssessment>
+                            <PublicUse>disabledPublicOnly</PublicUse>
+                            <Gated>openArea</Gated>
+                            <Lighting>poorlyLit</Lighting>
+                            <SiteRef ref="FR:69123:Parking:complet:LOC" version="3"/>
+                            <ParkingPaymentCode>N0</ParkingPaymentCode>
+                            <Label>N0</Label>
+                            <MaximumLength>5.5</MaximumLength>
+                            <MaximumWidth>2.5</MaximumWidth>
+                            <MaximumHeight>1.9</MaximumHeight>
+                            <MaximumWeight>3500</MaximumWeight>
+                            <TotalCapacity>12</TotalCapacity>
+                            <NumberOfBaysWithRecharging>4</NumberOfBaysWithRecharging>
+                            <parkingProperties>
+                                <ParkingProperties id="PROV1:ParkingProperties:niveau0" version="1">
+                                    <ParkingUserTypes>registeredDisabled</ParkingUserTypes>
+                                    <ParkingVehicleTypes>car</ParkingVehicleTypes>
+                                    <spaces>
+                                        <ParkingCapacity id="PROV1:ParkingCapacity:niveau0" version="1">
+                                            <ParkingUserType>registeredDisabled</ParkingUserType>
+                                            <NumberOfSpaces>12</NumberOfSpaces>
+                                        </ParkingCapacity>
+                                    </spaces>
+                                </ParkingProperties>
+                            </parkingProperties>
+                            <bays>
+                                <ParkingBay id="PROV1:ParkingBay:pmr1" version="1">
+                                    <Name lang="fr">Place PMR 1</Name>
+                                    <Lighting>wellLit</Lighting>
+                                    <SiteRef ref="FR:69123:Parking:complet:LOC" version="3"/>
+                                    <ParkingVehicleType>car</ParkingVehicleType>
+                                    <Length>5</Length>
+                                    <Width>3.3</Width>
+                                    <RechargingAvailable>true</RechargingAvailable>
+                                </ParkingBay>
+                            </bays>
+                        </ParkingArea>
+                        <VehiclePoolingParkingArea id="PROV1:ParkingArea:covoiturage:LOC" version="1">
+                            <Name lang="fr">Covoiturage</Name>
+                            <PublicUse>publicOnly</PublicUse>
+                            <SiteRef ref="FR:69123:Parking:complet:LOC" version="3"/>
+                            <MaximumHeight>1.9</MaximumHeight>
+                            <TotalCapacity>6</TotalCapacity>
+                        </VehiclePoolingParkingArea>
+                        <VehicleSharingParkingArea id="PROV1:ParkingArea:autopartage:LOC" version="1">
+                            <Name lang="fr">Autopartage</Name>
+                            <SiteRef ref="FR:69123:Parking:complet:LOC" version="3"/>
+                            <MaximumHeight>2.1</MaximumHeight>
+                            <TotalCapacity>4</TotalCapacity>
+                        </VehicleSharingParkingArea>
+                    </parkingAreas>
+                    <vehicleEntrances>
+                        <ParkingEntranceForVehicles id="PROV1:ParkingEntranceForVehicles:principale" version="1">
+                            <Name lang="fr">Entrée principale</Name>
+                            <Centroid>
+                                <Location>
+                                    <Longitude>4.827100</Longitude>
+                                    <Latitude>45.762400</Latitude>
+                                </Location>
+                            </Centroid>
+                            <Gated>gatedArea</Gated>
+                            <Lighting>unlit</Lighting>
+                            <SiteRef ref="FR:69123:Parking:complet:LOC" version="3"/>
+                            <EntranceType>gate</EntranceType>
+                            <IsExternal>true</IsExternal>
+                            <IsEntry>true</IsEntry>
+                            <IsExit>false</IsExit>
+                            <Width>3</Width>
+                            <Height>1.9</Height>
+                            <areas>
+                                <ParkingAreaRef ref="PROV1:ParkingArea:niveau0:LOC" version="1"/>
+                            </areas>
+                        </ParkingEntranceForVehicles>
+                    </vehicleEntrances>
+                </Parking>
+                <Parking id="FR:69123:Parking:niveau1:LOC" version="1" responsibilitySetRef="PROV1:ResponsibilitySet:parkings">
+                    <validityConditions>
+                        <AvailabilityCondition id="PROV1:AvailabilityCondition:niveau1" version="1">
+                            <IsAvailable>true</IsAvailable>
+                            <timebands>
+                                <Timeband id="PROV1:Timeband:niveau1" version="1">
+                                    <StartTime>06:00:00</StartTime>
+                                    <EndTime>22:00:00</EndTime>
+                                </Timeband>
+                            </timebands>
+                        </AvailabilityCondition>
+                        <AvailabilityCondition id="PROV1:AvailabilityCondition:niveau1-fermeture" version="1">
+                            <WithConditionRef ref="PROV1:ValidityTrigger:travaux" version="1"/>
+                            <IsAvailable>false</IsAvailable>
+                            <operatingDays>
+                                <OperatingDay id="PROV1:OperatingDay:20261225" version="1">
+                                    <CalendarDate>2026-12-25</CalendarDate>
+                                    <EarliestTime>00:00:00</EarliestTime>
+                                    <DayLength>PT24H</DayLength>
+                                </OperatingDay>
+                                <OperatingDayRef ref="PROV1:OperatingDay:20261231" version="1"/>
+                            </operatingDays>
+                        </AvailabilityCondition>
+                    </validityConditions>
+                    <Name>Parking Saint-Jean niveau 1</Name>
+                    <Centroid>
+                        <Location>
+                            <Longitude>4.827200</Longitude>
+                            <Latitude>45.762500</Latitude>
+                        </Location>
+                    </Centroid>
+                    <ParentZoneRef ref="FR:69123:Parking:complet:LOC" version="3"/>
+                    <PostalAddress id="PROV1:PostalAddress:niveau1" version="1">
+                        <PostalRegion>69385</PostalRegion>
+                    </PostalAddress>
+                    <ParkingType>urbanParking</ParkingType>
+                    <ParkingVehicleTypes>car</ParkingVehicleTypes>
+                    <ParkingLayout>covered</ParkingLayout>
+                    <TotalCapacity>100</TotalCapacity>
+                    <ParkingPaymentProcess>free</ParkingPaymentProcess>
+                    <PaymentMethods>cash</PaymentMethods>
+                </Parking>
+            </members>
+        </GeneralFrame>
+    </dataObjects>
+</PublicationDelivery>

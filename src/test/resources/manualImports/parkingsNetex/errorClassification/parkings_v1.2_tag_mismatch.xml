@@ -12,7 +12,7 @@
                 </TypeOfFrame>
                 <Parking changed="2024-04-03T13:18:04.368" created="2024-04-03T12:13:43.094"
                          id="FR:40088:Parking:327:LOC"
-                         modification="new" version="2">
+                         modification="new" version="2" responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:1" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>imported-name</Key>
@@ -91,7 +91,7 @@
                 </Parking>
                 <Parking changed="2024-04-03T13:18:04.589" created="2024-04-03T12:13:43.504"
                          id="FR:40088:Parking:328:LOC"
-                         modification="new" version="2">
+                         modification="new" version="2" responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:2" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>imported-name</Key>
@@ -159,7 +159,7 @@
                     </parkingAreas>
                 </Parking>
                 <GeneralOrganisation id="MOBIITI:Organisation:fdf92ff5-ae63-42fb-b787-8bcf25e196c1" version="any">
-                    <CompanyNumber>1</CompanyNumber>
+                    <CompanyNumber>00000000000001</CompanyNumber>
                     <OrganisationType>other</OrganisationType>
                 </GeneralOrganisation>
                 <ResponsibilitySet id="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0" version="any">
@@ -177,7 +177,7 @@
                          id="FR:40088:Parking:329:LOC"
                          modification="new"
                          responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"
-                         version="2">
+                         version="2"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:3" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>imported-name</Key>
@@ -242,7 +242,7 @@
                     </parkingAreas>
                 </Parking>
                 <GeneralOrganisation id="MOBIITI:Organisation:4145946e-fb50-47ac-899e-0955c6b541f6" version="any">
-                    <CompanyNumber>810157982</CompanyNumber>
+                    <CompanyNumber>00000810157982</CompanyNumber>
                     <OrganisationType>other</OrganisationType>
                 </GeneralOrganisation>
                 <ResponsibilitySet id="MOBIITI:ResponsibilitySet:48a4eb8a-071b-46c8-a57d-d8ecc7515d58" version="any">
@@ -260,7 +260,7 @@
                          id="FR:40088:Parking:330:LOC"
                          modification="new"
                          responsibilitySetRef="MOBIITI:ResponsibilitySet:48a4eb8a-071b-46c8-a57d-d8ecc7515d58"
-                         version="2">
+                         version="2"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:4" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>imported-name</Key>
@@ -332,7 +332,7 @@
                         </ParkingArea>
                     </parkingAreas>
                 </Parking>
-                <Parking created="2024-04-03T13:25:01.48" id="FR:40088:Parking:331:LOC" modification="new" version="1">
+                <Parking created="2024-04-03T13:25:01.48" id="FR:40088:Parking:331:LOC" modification="new" version="1" responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:5" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>proprietaire</Key>
@@ -407,7 +407,7 @@
                         </ParkingProperties>
                     </parkingProperties>
                 </Parking>
-                <Parking created="2024-04-03T13:25:01.655" id="FR:40088:Parking:332:LOC" modification="new" version="1">
+                <Parking created="2024-04-03T13:25:01.655" id="FR:40088:Parking:332:LOC" modification="new" version="1" responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:6" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>proprietaire</Key>
@@ -482,7 +482,7 @@
                         </ParkingProperties>
                     </parkingProperties>
                 </Parking>
-                <Parking created="2024-04-03T13:25:01.682" id="FR:40088:Parking:333:LOC" modification="new" version="1">
+                <Parking created="2024-04-03T13:25:01.682" id="FR:40088:Parking:333:LOC" modification="new" version="1" responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:7" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>proprietaire</Key>
@@ -557,7 +557,7 @@
                         </ParkingProperties>
                     </parkingProperties>
                 </Parking>
-                <Parking created="2024-04-03T13:25:01.711" id="FR:40088:Parking:334:LOC" modification="new" version="1">
+                <Parking created="2024-04-03T13:25:01.711" id="FR:40088:Parking:334:LOC" modification="new" version="1" responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:8" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>proprietaire</Key>
@@ -632,7 +632,7 @@
                         </ParkingProperties>
                     </parkingProperties>
                 </Parking>
-                <Parking created="2024-04-03T13:25:01.737" id="FR:40088:Parking:335:LOC" modification="new" version="1">
+                <Parking created="2024-04-03T13:25:01.737" id="FR:40088:Parking:335:LOC" modification="new" version="1" responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:9" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>proprietaire</Key>
@@ -708,7 +708,7 @@
                         </ParkingProperties>
                     </parkingProperties>
                 </Parking>
-                <Parking created="2024-04-03T13:25:01.763" id="FR:40088:Parking:336:LOC" modification="new" version="1">
+                <Parking created="2024-04-03T13:25:01.763" id="FR:40088:Parking:336:LOC" modification="new" version="1" responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:10" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>proprietaire</Key>
@@ -784,7 +784,7 @@
                         </ParkingProperties>
                     </parkingProperties>
                 </Parking>
-                <Parking created="2024-04-03T15:08:50.178" id="FR:40088:Parking:337:LOC" modification="new" version="1">
+                <Parking created="2024-04-03T15:08:50.178" id="FR:40088:Parking:337:LOC" modification="new" version="1" responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:11" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>proprietaire</Key>
@@ -866,7 +866,7 @@
                         </ParkingProperties>
                     </parkingProperties>
                 </Parking>
-                <Parking created="2024-04-03T15:08:50.239" id="FR:40088:Parking:338:LOC" modification="new" version="1">
+                <Parking created="2024-04-03T15:08:50.239" id="FR:40088:Parking:338:LOC" modification="new" version="1" responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:12" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>proprietaire</Key>
@@ -944,7 +944,7 @@
                         </ParkingProperties>
                     </parkingProperties>
                 </Parking>
-                <Parking created="2024-04-03T15:08:50.276" id="FR:40088:Parking:339:LOC" modification="new" version="1">
+                <Parking created="2024-04-03T15:08:50.276" id="FR:40088:Parking:339:LOC" modification="new" version="1" responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:13" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>proprietaire</Key>
@@ -1022,7 +1022,7 @@
                         </ParkingProperties>
                     </parkingProperties>
                 </Parking>
-                <Parking created="2024-04-03T15:08:50.309" id="FR:40088:Parking:340:LOC" modification="new" version="1">
+                <Parking created="2024-04-03T15:08:50.309" id="FR:40088:Parking:340:LOC" modification="new" version="1" responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:14" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>proprietaire</Key>
@@ -1099,7 +1099,7 @@
                         </ParkingProperties>
                     </parkingProperties>
                 </Parking>
-                <Parking created="2024-04-03T15:08:50.335" id="FR:40088:Parking:341:LOC" modification="new" version="1">
+                <Parking created="2024-04-03T15:08:50.335" id="FR:40088:Parking:341:LOC" modification="new" version="1" responsibilitySetRef="MOBIITI:ResponsibilitySet:7466f2b5-88ee-48a7-88e0-6e0df43bdce0"><validityConditions><AvailabilityCondition id="TEST:AvailabilityCondition:15" version="1"><IsAvailable>true</IsAvailable></AvailabilityCondition></validityConditions>
                     <keyList>
                         <KeyValue>
                             <Key>proprietaire</Key>

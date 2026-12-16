@@ -15,12 +15,17 @@
 
 package org.rutebanken.tiamat.model;
 
+import jakarta.persistence.Embeddable;
+
+import java.util.Objects;
+
+@Embeddable
 public class PaymentByMobileStructure {
 
     protected String phoneNumberToPay;
     protected String supportPhoneNumber;
     protected String paymentUrl;
-    protected String paymentAanyURLppDOownloadUrl;
+    protected String paymentAppDownloadUrl;
 
     public String getPhoneNumberToPay() {
         return phoneNumberToPay;
@@ -46,12 +51,30 @@ public class PaymentByMobileStructure {
         this.paymentUrl = value;
     }
 
-    public String getPaymentAanyURLppDOownloadUrl() {
-        return paymentAanyURLppDOownloadUrl;
+    public String getPaymentAppDownloadUrl() {
+        return paymentAppDownloadUrl;
     }
 
-    public void setPaymentAanyURLppDOownloadUrl(String value) {
-        this.paymentAanyURLppDOownloadUrl = value;
+    public void setPaymentAppDownloadUrl(String value) {
+        this.paymentAppDownloadUrl = value;
     }
 
+    public boolean isEmpty() {
+        return phoneNumberToPay == null && supportPhoneNumber == null && paymentUrl == null && paymentAppDownloadUrl == null;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof PaymentByMobileStructure that)) return false;
+        return Objects.equals(phoneNumberToPay, that.phoneNumberToPay)
+                && Objects.equals(supportPhoneNumber, that.supportPhoneNumber)
+                && Objects.equals(paymentUrl, that.paymentUrl)
+                && Objects.equals(paymentAppDownloadUrl, that.paymentAppDownloadUrl);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(phoneNumberToPay, supportPhoneNumber, paymentUrl, paymentAppDownloadUrl);
+    }
 }

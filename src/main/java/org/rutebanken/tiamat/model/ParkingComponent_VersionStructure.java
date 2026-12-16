@@ -23,7 +23,6 @@ import java.math.BigDecimal;
 public class ParkingComponent_VersionStructure
         extends SiteComponent_VersionStructure {
 
-    @Transient
     protected String parkingPaymentCode;
 
     @AttributeOverrides({
@@ -32,15 +31,23 @@ public class ParkingComponent_VersionStructure
     })
     @Embedded
     protected EmbeddableMultilingualString label;
-    @Transient
     protected BigDecimal maximumLength;
-    @Transient
     protected BigDecimal maximumWidth;
 
     protected BigDecimal maximumHeight;
 
-    @Transient
     protected BigDecimal maximumWeight;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "gated")
+    protected GatedEnumeration gated;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "lighting")
+    protected LightingEnumeration lighting;
+
+    @Column(name = "image", length = 1000)
+    protected String image;
 
     public String getParkingPaymentCode() {
         return parkingPaymentCode;
@@ -90,4 +97,34 @@ public class ParkingComponent_VersionStructure
         this.maximumWeight = value;
     }
 
+
+    @Override
+    public GatedEnumeration getGated() {
+        return gated;
+    }
+
+    @Override
+    public void setGated(GatedEnumeration value) {
+        this.gated = value;
+    }
+
+    @Override
+    public LightingEnumeration getLighting() {
+        return lighting;
+    }
+
+    @Override
+    public void setLighting(LightingEnumeration value) {
+        this.lighting = value;
+    }
+
+    @Override
+    public String getImage() {
+        return image;
+    }
+
+    @Override
+    public void setImage(String value) {
+        this.image = value;
+    }
 }

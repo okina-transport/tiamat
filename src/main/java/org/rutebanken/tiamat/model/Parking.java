@@ -52,19 +52,45 @@ public class Parking
         return address.substring(0, address.offsetByCodePoints(0, ADDRESS_MAX_LENGTH));
     }
 
-    @Transient
     protected String publicCode;
     @Transient
     protected MultilingualStringEntity label;
-    @Transient
     protected String defaultCurrency;
-    @Transient
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     protected List<String> currenciesAccepted;
     @ElementCollection(fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
     protected List<String> cardsAccepted;
-    @Transient
+    @Embedded
+    @AttributeOverrides({
+            @AttributeOverride(name = "phoneNumberToPay", column = @Column(name = "payment_by_mobile_phone_number_to_pay")),
+            @AttributeOverride(name = "supportPhoneNumber", column = @Column(name = "payment_by_mobile_support_phone_number")),
+            @AttributeOverride(name = "paymentUrl", column = @Column(name = "payment_by_mobile_payment_url", length = 1000)),
+            @AttributeOverride(name = "paymentAppDownloadUrl", column = @Column(name = "payment_by_mobile_app_download_url", length = 1000))
+    })
     protected PaymentByMobileStructure paymentByMobile;
+
+    @Embedded
+    @AttributeOverrides({
+            @AttributeOverride(name = "value", column = @Column(name = "short_name_value")),
+            @AttributeOverride(name = "lang", column = @Column(name = "short_name_lang", length = 5))
+    })
+    protected EmbeddableMultilingualString parkingShortName;
+
+    @Column(name = "topographic_place_ref")
+    protected String topographicPlaceRefId;
+
+    @Column(name = "parent_zone_ref")
+    protected String parentParkingRef;
+
+    protected String typeOfParkingName;
+
+    protected String ownerName;
+    protected String ownerOrganisationType;
+
+    protected String operatorSiret;
+    protected String operatorOrganisationType;
     @Transient
     protected ParkingEntrancesForVehicles_RelStructure vehicleEntrancesNetex;
 
@@ -109,6 +135,17 @@ public class Parking
 
     @Column(name = "url")
     protected String url;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "gated")
+    protected GatedEnumeration gated;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "lighting")
+    protected LightingEnumeration lighting;
+
+    @Column(name = "image", length = 1000)
+    protected String image;
     protected boolean freeParkingOutOfHours = false;
     protected String insee;
     protected String siret;
@@ -157,6 +194,22 @@ public class Parking
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "parking_id")
     protected List<ParkingEntrance> vehicleEntrances = new ArrayList<>();
+
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "passenger_parking_id")
+    protected List<ParkingEntrance> passengerEntrances = new ArrayList<>();
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
+    @CollectionTable(name = "parking_validity_triggers", joinColumns = @JoinColumn(name = "parking_id"))
+    @OrderColumn(name = "trigger_order")
+    protected List<ValidityTriggerValue> validityTriggers = new ArrayList<>();
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
+    @CollectionTable(name = "parking_responsibility_roles", joinColumns = @JoinColumn(name = "parking_id"))
+    @OrderColumn(name = "role_order")
+    protected List<ParkingResponsibilityRole> responsibilityRoles = new ArrayList<>();
 
 
     @Override
@@ -528,6 +581,107 @@ public class Parking
         this.postalAddress = postalAddress;
     }
 
+    public List<ParkingEntrance> getPassengerEntrances() {
+        if (passengerEntrances == null) {
+            passengerEntrances = new ArrayList<>();
+        }
+        return passengerEntrances;
+    }
+
+    public void setPassengerEntrances(List<ParkingEntrance> passengerEntrances) {
+        this.passengerEntrances = passengerEntrances;
+    }
+
+    public void setCurrenciesAccepted(List<String> currenciesAccepted) {
+        this.currenciesAccepted = currenciesAccepted;
+    }
+
+    public EmbeddableMultilingualString getParkingShortName() {
+        return parkingShortName;
+    }
+
+    public void setParkingShortName(EmbeddableMultilingualString parkingShortName) {
+        this.parkingShortName = parkingShortName;
+    }
+
+    public String getTopographicPlaceRefId() {
+        return topographicPlaceRefId;
+    }
+
+    public void setTopographicPlaceRefId(String topographicPlaceRefId) {
+        this.topographicPlaceRefId = topographicPlaceRefId;
+    }
+
+    public String getParentParkingRef() {
+        return parentParkingRef;
+    }
+
+    public void setParentParkingRef(String parentParkingRef) {
+        this.parentParkingRef = parentParkingRef;
+    }
+
+    public String getTypeOfParkingName() {
+        return typeOfParkingName;
+    }
+
+    public void setTypeOfParkingName(String typeOfParkingName) {
+        this.typeOfParkingName = typeOfParkingName;
+    }
+
+    public String getOwnerName() {
+        return ownerName;
+    }
+
+    public void setOwnerName(String ownerName) {
+        this.ownerName = ownerName;
+    }
+
+    public String getOwnerOrganisationType() {
+        return ownerOrganisationType;
+    }
+
+    public void setOwnerOrganisationType(String ownerOrganisationType) {
+        this.ownerOrganisationType = ownerOrganisationType;
+    }
+
+    public String getOperatorSiret() {
+        return operatorSiret;
+    }
+
+    public void setOperatorSiret(String operatorSiret) {
+        this.operatorSiret = operatorSiret;
+    }
+
+    public String getOperatorOrganisationType() {
+        return operatorOrganisationType;
+    }
+
+    public void setOperatorOrganisationType(String operatorOrganisationType) {
+        this.operatorOrganisationType = operatorOrganisationType;
+    }
+
+    public List<ValidityTriggerValue> getValidityTriggers() {
+        if (validityTriggers == null) {
+            validityTriggers = new ArrayList<>();
+        }
+        return validityTriggers;
+    }
+
+    public void setValidityTriggers(List<ValidityTriggerValue> validityTriggers) {
+        this.validityTriggers = validityTriggers;
+    }
+
+    public List<ParkingResponsibilityRole> getResponsibilityRoles() {
+        if (responsibilityRoles == null) {
+            responsibilityRoles = new ArrayList<>();
+        }
+        return responsibilityRoles;
+    }
+
+    public void setResponsibilityRoles(List<ParkingResponsibilityRole> responsibilityRoles) {
+        this.responsibilityRoles = responsibilityRoles;
+    }
+
     @Override
     public String toString() {
         return MoreObjects.toStringHelper(this)
@@ -573,5 +727,35 @@ public class Parking
                 .add("originalId", originalId)
                 .add("operator", operator)
                 .toString();
+    }
+
+    @Override
+    public GatedEnumeration getGated() {
+        return gated;
+    }
+
+    @Override
+    public void setGated(GatedEnumeration value) {
+        this.gated = value;
+    }
+
+    @Override
+    public LightingEnumeration getLighting() {
+        return lighting;
+    }
+
+    @Override
+    public void setLighting(LightingEnumeration value) {
+        this.lighting = value;
+    }
+
+    @Override
+    public String getImage() {
+        return image;
+    }
+
+    @Override
+    public void setImage(String value) {
+        this.image = value;
     }
 }

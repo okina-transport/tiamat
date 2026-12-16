@@ -97,16 +97,31 @@ public class MergingUtils {
 
     public static Set<String> availabilityConditionsSignature(Set<AvailabilityCondition> availabilityConditions) {
         return CollectionUtils.emptyIfNull(availabilityConditions).stream()
-                .map(availabilityCondition -> availabilityCondition.isAvailable() + ";" +
+                .map(availabilityCondition -> availabilityCondition.isAvailable() + ";" + availabilityCondition.getValidBetween() + ";"
+                        + availabilityCondition.getImportedId() + ";" + availabilityCondition.getWithConditionRef() + ";"
+                        + availabilityCondition.getWithConditionRefExternal() + ";"
+                        + timeBandsSignature(availabilityCondition.getTimeBands()) + ";" + availabilityCondition.getOperatingDays() + ";" +
                         CollectionUtils.emptyIfNull(availabilityCondition.getDayTypes()).stream()
-                                .map(dayType -> sortedNames(dayType.getDaysOfWeek()) + "/" + sortedNames(dayType.getHolidayTypes()) + "=" +
-                                        CollectionUtils.emptyIfNull(dayType.getTimeBand()).stream()
-                                                .map(timeBand -> timeBand.getStartTime() + "-" + timeBand.getEndTime() + "+" + timeBand.getDayOffset())
-                                                .sorted()
-                                                .collect(Collectors.joining(",")))
+                                .map(dayType -> sortedNames(dayType.getDaysOfWeek()) + "/" + sortedNames(dayType.getHolidayTypes())
+                                        + "/" + dayType.getFirstPropertyOfDayCriteria()
+                                        + dayType.getAdditionalPropertiesOfDay()
+                                        + "/" + dayType.getEarliestTime() + "+" + dayType.getDayLength()
+                                        + "/" + multilingualValue(dayType.getName()) + "/" + multilingualValue(dayType.getDescription())
+                                        + "=" + timeBandsSignature(dayType.getTimeBand()))
                                 .sorted()
                                 .collect(Collectors.joining("|")))
                 .collect(Collectors.toSet());
+    }
+
+    private static String timeBandsSignature(Set<TimeBand> timeBands) {
+        return CollectionUtils.emptyIfNull(timeBands).stream()
+                .map(timeBand -> timeBand.getStartTime() + "-" + timeBand.getEndTime() + "+" + timeBand.getDayOffset())
+                .sorted()
+                .collect(Collectors.joining(","));
+    }
+
+    private static String multilingualValue(EmbeddableMultilingualString multilingualString) {
+        return multilingualString == null ? null : multilingualString.getValue();
     }
 
     private static String sortedNames(List<? extends Enum<?>> values) {

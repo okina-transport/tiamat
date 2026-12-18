@@ -179,6 +179,62 @@ public class QuayRepositoryImplTest extends TiamatIntegrationTest {
     }
 
     @Test
+    public void findIdMappingsForQuayExcludesQuayOfClosedStopPlace() {
+
+        String importedId = "XXX:Quay:502";
+
+        StopPlace closedStopPlace = new StopPlace();
+        closedStopPlace.setVersion(1L);
+        closedStopPlace.setValidBetween(new ValidBetween(now.minus(10, ChronoUnit.DAYS), now.minus(1, ChronoUnit.DAYS)));
+
+        Quay closedQuay = new Quay(new EmbeddableMultilingualString("Quay of closed stop place"));
+        closedQuay.getOrCreateValues(ORIGINAL_ID_KEY).add(importedId);
+        closedStopPlace.getQuays().add(closedQuay);
+
+        stopPlaceRepository.save(closedStopPlace);
+        quayRepository.flush();
+
+        List<JbvCodeMappingDto> mappings = quayRepository.findIdMappingsForQuay();
+
+        assertThat(mappings)
+                .extracting(dto -> dto.netexId)
+                .as("Quay of a closed stop place should not be included in the mapping")
+                .doesNotContain(closedQuay.getNetexId());
+    }
+
+    @Test
+    public void findIdMappingsForQuayMapsProducerIdOnlyToQuayOfOpenStopPlace() {
+
+        String importedId = "XXX:Quay:503";
+
+        StopPlace closedStopPlace = new StopPlace();
+        closedStopPlace.setVersion(1L);
+        closedStopPlace.setValidBetween(new ValidBetween(now.minus(10, ChronoUnit.DAYS), now.minus(1, ChronoUnit.DAYS)));
+        Quay closedQuay = new Quay(new EmbeddableMultilingualString("Old quay"));
+        closedQuay.getOrCreateValues(ORIGINAL_ID_KEY).add(importedId);
+        closedStopPlace.getQuays().add(closedQuay);
+        stopPlaceRepository.save(closedStopPlace);
+
+        StopPlace openStopPlace = new StopPlace();
+        openStopPlace.setVersion(1L);
+        openStopPlace.setValidBetween(new ValidBetween(now.minus(1, ChronoUnit.DAYS)));
+        Quay openQuay = new Quay(new EmbeddableMultilingualString("New quay"));
+        openQuay.getOrCreateValues(ORIGINAL_ID_KEY).add(importedId);
+        openStopPlace.getQuays().add(openQuay);
+        stopPlaceRepository.save(openStopPlace);
+
+        quayRepository.flush();
+
+        List<JbvCodeMappingDto> mappings = quayRepository.findIdMappingsForQuay();
+
+        assertThat(mappings)
+                .filteredOn(dto -> importedId.equals(dto.originalId))
+                .extracting(dto -> dto.netexId)
+                .as("A producer id must be mapped to a single netex id: the quay of the open stop place")
+                .containsExactly(openQuay.getNetexId());
+    }
+
+    @Test
     public void findAllLatestVersionByNetexId() {
         Quay quay1Version1 = new Quay();
         quay1Version1.setNetexId("MOBIITI:Quay:8");

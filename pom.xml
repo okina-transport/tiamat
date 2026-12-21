@@ -629,12 +629,14 @@
         <dependency>
             <groupId>xerces</groupId>
             <artifactId>xercesImpl</artifactId>
-            <!--
-                https://rutebanken.atlassian.net/browse/NRP-907
-                https://github.com/jboss/xerces/pull/14
-                https://issues.apache.org/jira/browse/XERCESJ-1276
-            -->
-            <version>2.11.0.SP6-RB</version>
+            <version>2.12.2</version>
+            <exclusions>
+                <!-- javax.xml / org.w3c APIs are provided by the JDK java.xml module -->
+                <exclusion>
+                    <groupId>xml-apis</groupId>
+                    <artifactId>xml-apis</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
 
@@ -855,7 +857,6 @@
                     <argLine>@{argLine} -Xms500m -Xmx5000m -Xss256k --add-opens java.base/java.lang=ALL-UNNAMED
                         -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar
                         -Xshare:off
-                        -Dhazelcast.ignoreXxeProtectionFailures=true
                     </argLine>
                     <runOrder>alphabetical</runOrder>
                 </configuration>

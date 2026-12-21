@@ -63,6 +63,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -228,74 +229,60 @@ public abstract class TiamatIntegrationTest {
     }
 
     @BeforeEach
-    @AfterEach
     public void clearRepositories() {
+        clearDatabase();
+    }
 
-        groupOfStopPlacesRepository.flush();
-        groupOfStopPlacesRepository.deleteAll();
-
-        stopPlaceRepository.flush();
-
-        pathLinkRepository.deleteAll();
-        pathLinkRepository.flush();
-
-        stopPlaceRepository.findAll().stream()
-                .filter(StopPlace::isParentStopPlace)
-                .forEach(sp -> {
-                    stopPlaceRepository.delete(sp);
-                });
-        stopPlaceRepository.flush();
-        stopPlaceRepository.deleteAll();
-
-        stopPlaceRepository.flush();
-
-        quayRepository.deleteAll();
-        quayRepository.flush();
-
-        topographicPlaceRepository.deleteAll();
-        topographicPlaceRepository.flush();
-        topographicPlaceLookupService.reset();
-
-        parkingRepository.deleteAll();
-        parkingRepository.flush();
-
-        // Parking areas and accessibility assessments saved on their own (without a parent stop place or parking)
-        // are not removed by the deletions above. They must be removed because the id generation is reset below:
-        // otherwise, the next generated netex ids would collide with the ones still in database.
-        parkingAreasRepository.deleteAll();
-        parkingAreasRepository.flush();
-
-        accessibilityAssessmentRepository.deleteAll();
-        accessibilityAssessmentRepository.flush();
-
-        tariffZoneRepository.deleteAll();
-        tariffZoneRepository.flush();
-        tariffZonesLookupService.reset();
-
-        clearIdGeneration();
-
-        tagRepository.deleteAll();
-        tagRepository.flush();
+    @AfterEach
+    public void clearRepositoriesAfterTest() {
+        // In a @Transactional test, @AfterEach runs before the test transaction ends: truncating from another
+        // connection would wait for the locks held by that transaction. The next @BeforeEach cleans up instead.
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            clearDatabase();
+        }
     }
 
     /**
-     * Clear id_generator table and reset available ID queues and last IDs for entities.
+     * Empty every table (except the schema history and the providers seeded by migrations), the second level
+     * cache and the id generation state, so that no test depends on what an earlier test left behind.
      */
-    private void clearIdGeneration() {
-
+    private void clearDatabase() {
         EntityManager entityManager = entityManagerFactory.createEntityManager();
         EntityTransaction transaction = entityManager.getTransaction();
         transaction.begin();
+        entityManager.createNativeQuery("SET LOCAL lock_timeout = '60s'").executeUpdate();
+        entityManager.createNativeQuery("TRUNCATE TABLE " + String.join(", ", tablesToTruncate(entityManager)) + " CASCADE").executeUpdate();
+        transaction.commit();
+        entityManager.close();
+
+        entityManagerFactory.getCache().unwrap(org.hibernate.Cache.class).evictAllRegions();
+        topographicPlaceLookupService.reset();
+        tariffZonesLookupService.reset();
 
         generatedIdState.getRegisteredEntityNames().forEach(entityName -> {
             hazelcastInstance.getQueue(entityName).clear();
             generatedIdState.setLastIdForEntity(entityName, INITIAL_LAST_ID);
             generatedIdState.getClaimedIdListForEntity(entityName).clear();
         });
-
-        int updated = entityManager.createNativeQuery("DELETE FROM id_generator").executeUpdate();
-        logger.debug("Cleared id generator table. deleted: {}", updated);
-        transaction.commit();
-        entityManager.close();
     }
+
+    @SuppressWarnings("unchecked")
+    private static synchronized List<String> tablesToTruncate(EntityManager entityManager) {
+        if (tablesToTruncate == null) {
+            tablesToTruncate = ((List<String>) entityManager.createNativeQuery("""
+                    SELECT quote_ident(c.relname)
+                    FROM pg_class c
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public'
+                      AND c.relkind IN ('r', 'p')
+                      AND c.relname NOT IN ('flyway_schema_history', 'providers')
+                      AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')
+                    ORDER BY c.relname
+                    """).getResultList());
+            logger.info("Tables emptied before each test: {}", tablesToTruncate);
+        }
+        return tablesToTruncate;
+    }
+
+    private static List<String> tablesToTruncate;
 }

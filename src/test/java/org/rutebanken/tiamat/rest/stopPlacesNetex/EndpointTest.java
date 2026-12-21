@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.rutebanken.tiamat.PostgresTestContainer;
 import org.rutebanken.tiamat.TiamatTestApplication;
 import org.rutebanken.tiamat.security.RolesChecker;
+import org.rutebanken.tiamat.service.BlobStoreService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,6 +21,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 
@@ -54,6 +57,10 @@ public class EndpointTest {
     @MockitoBean
     public GBFSHttpClient gbfsHttpClient;
 
+    // The real blob store would try to reach S3 with test credentials: slow and dependent on the network
+    @MockitoBean
+    private BlobStoreService blobStoreService;
+
 
 
     @Test
@@ -69,6 +76,7 @@ public class EndpointTest {
         when(jwtDecoder.decode(anyString())).thenReturn(jwt);
 
         doReturn(true).when(rolesChecker).hasRole("downloadNetexStopPlaceAdmin");
+        when(blobStoreService.downloadFromAbsolutePath("test.zip")).thenThrow(new IllegalStateException("No blob store in tests"));
 
 
         // first case with correct name (test.zip). Status should be 500. It means the method has been called but it failed because of authentication
@@ -77,6 +85,8 @@ public class EndpointTest {
                 .header("Authorization", "Bearer un-token-bidon")
                 .exchange()
                 .expectStatus().is5xxServerError();
+
+        verify(blobStoreService).downloadFromAbsolutePath("test.zip");
 
 
     }
@@ -102,6 +112,8 @@ public class EndpointTest {
                 .header("Authorization", "Bearer un-token-bidon")
                 .exchange()
                 .expectStatus().is4xxClientError();
+
+        verifyNoInteractions(blobStoreService);
 
 
 

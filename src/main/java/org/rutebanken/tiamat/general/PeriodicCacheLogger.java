@@ -17,6 +17,7 @@ package org.rutebanken.tiamat.general;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheStats;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -37,6 +38,11 @@ public class PeriodicCacheLogger {
     public void scheduleCacheStatsLogging(Cache cache, Logger logger) {
         Logger statsLogger = LoggerFactory.getLogger(logger.getName() + "-cache-stats");
         scheduler.scheduleAtFixedRate(new CacheStatsLogger(cache, statsLogger), 1, 2, TimeUnit.MINUTES);
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        scheduler.shutdownNow();
     }
 
     public class CacheStatsLogger implements Runnable {

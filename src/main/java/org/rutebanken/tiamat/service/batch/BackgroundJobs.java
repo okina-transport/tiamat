@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
@@ -101,6 +102,14 @@ public class BackgroundJobs {
             syncIdGenerator();
         }
 
+    }
+
+    @PreDestroy
+    public void shutdownBackgroundJobs() throws InterruptedException {
+        backgroundJobExecutor.shutdownNow();
+        if (!backgroundJobExecutor.awaitTermination(30, TimeUnit.SECONDS)) {
+            logger.warn("Background jobs did not stop within 30 seconds");
+        }
     }
 
     /**

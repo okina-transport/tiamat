@@ -16,12 +16,13 @@
 package org.rutebanken.tiamat.exporter.eviction;
 
 import com.google.common.collect.Sets;
+import org.hibernate.Session;
 import org.hibernate.engine.spi.EntityKey;
-import org.hibernate.internal.SessionImpl;
 import org.rutebanken.tiamat.model.tag.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -39,26 +40,25 @@ public class SessionEntitiesEvictor implements EntitiesEvictor {
     );
 
 
-    private final SessionImpl session;
-
-    public SessionEntitiesEvictor(SessionImpl session) {
+    private final Session session;
+    private final AtomicInteger calledCount = new AtomicInteger();
+    private final AtomicInteger evictCalledCount = new AtomicInteger();
+    public SessionEntitiesEvictor(Session session) {
         this.session = session;
     }
 
-    private final AtomicInteger calledCount = new AtomicInteger();
-    private final AtomicInteger evictCalledCount = new AtomicInteger();
-
-    @SuppressWarnings("unchecked")
     @Override
     public void evictKnownEntitiesFromSession(Object entity) {
         Set<Object> evictEntities = new HashSet<>();
         try {
-            session.getPersistenceContext().getEntitiesByKey().forEach((key, value) -> {
+            // Copy: getEntityKeys() is a live view of the persistence context
+            for (Object key : new ArrayList<>(session.getStatistics().getEntityKeys())) {
                 EntityKey entityKey = (EntityKey) key;
                 if (evictionClasses.contains(entityKey.getEntityName())) {
-                    evictEntities.add(value);
+                    // Entity is already managed by the session: returns the existing instance without hitting the DB
+                    evictEntities.add(session.getReference(entityKey.getEntityName(), entityKey.getIdentifier()));
                 }
-            });
+            }
 
             evictEntities.forEach(this::evictNonNull);
 

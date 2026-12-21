@@ -1,6 +1,5 @@
 package org.rutebanken.tiamat.service.batch;
 
-import org.junit.jupiter.api.Disabled;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.LinearRing;
@@ -12,20 +11,23 @@ import org.rutebanken.tiamat.TiamatIntegrationTest;
 import org.rutebanken.tiamat.model.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+
+import static java.time.temporal.ChronoUnit.DAYS;
 import static org.assertj.core.api.Java6Assertions.assertThat;
 
-@Disabled // TODO
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class StopPlaceRefUpdaterServiceTest extends TiamatIntegrationTest {
 
     @Autowired
     private StopPlaceRefUpdaterService stopPlaceRefUpdaterService;
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public StopPlace setup() {
+    private StopPlace setup() {
+        // Only currently valid stop places and topographic places are considered by the updater
+        Instant validFrom = Instant.now().minus(1, DAYS);
+
         TariffZone tariffZone = new TariffZone();
         tariffZone.setVersion(1L);
 
@@ -41,6 +43,7 @@ public class StopPlaceRefUpdaterServiceTest extends TiamatIntegrationTest {
         TopographicPlace topographicPlace = new TopographicPlace();
         topographicPlace.setVersion(1L);
         topographicPlace.setTopographicPlaceType(TopographicPlaceTypeEnumeration.MUNICIPALITY);
+        topographicPlace.setValidBetween(new ValidBetween(validFrom));
 
         LinearRing topographicPlaceLinearRing = new LinearRing(new CoordinateArraySequence(bufferedPoint.getCoordinates()), geometryFactory);
         topographicPlace.setPolygon(geometryFactory.createPolygon(topographicPlaceLinearRing, null));
@@ -51,6 +54,7 @@ public class StopPlaceRefUpdaterServiceTest extends TiamatIntegrationTest {
         stopPlace.setName(new EmbeddableMultilingualString("some stop place"));
         stopPlace.setCentroid(point);
         stopPlace.setVersion(1L);
+        stopPlace.setValidBetween(new ValidBetween(validFrom));
 
         stopPlaceRepository.saveAndFlush(stopPlace);
 

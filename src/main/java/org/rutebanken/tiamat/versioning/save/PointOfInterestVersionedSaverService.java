@@ -19,11 +19,10 @@ import org.rutebanken.tiamat.auth.UsernameFetcher;
 import org.rutebanken.tiamat.model.PointOfInterest;
 import org.rutebanken.tiamat.repository.PointOfInterestRepository;
 import org.rutebanken.tiamat.service.metrics.MetricsService;
-import org.rutebanken.tiamat.versioning.AccessibilityAssessmentVersionResolver;
+import org.rutebanken.tiamat.versioning.SiteElementVersionResolver;
 import org.rutebanken.tiamat.versioning.VersionIncrementor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,20 +34,23 @@ public class PointOfInterestVersionedSaverService {
 
     private static final Logger logger = LoggerFactory.getLogger(PointOfInterestVersionedSaverService.class);
 
-    @Autowired
-    private UsernameFetcher usernameFetcher;
+    private final UsernameFetcher usernameFetcher;
 
-    @Autowired
-    private PointOfInterestRepository poiRepository;
+    private final PointOfInterestRepository poiRepository;
 
-    @Autowired
-    private VersionIncrementor versionIncrementor;
+    private final VersionIncrementor versionIncrementor;
 
-    @Autowired
-    private AccessibilityAssessmentVersionResolver accessibilityAssessmentVersionResolver;
+    private final SiteElementVersionResolver siteElementVersionResolver;
 
-    @Autowired
-    private MetricsService metricsService;
+    private final MetricsService metricsService;
+
+    public PointOfInterestVersionedSaverService(UsernameFetcher usernameFetcher, PointOfInterestRepository poiRepository, VersionIncrementor versionIncrementor, SiteElementVersionResolver siteElementVersionResolver, MetricsService metricsService) {
+        this.usernameFetcher = usernameFetcher;
+        this.poiRepository = poiRepository;
+        this.versionIncrementor = versionIncrementor;
+        this.siteElementVersionResolver = siteElementVersionResolver;
+        this.metricsService = metricsService;
+    }
 
     public PointOfInterest saveNewVersion(PointOfInterest newVersion) {
 
@@ -72,7 +74,7 @@ public class PointOfInterestVersionedSaverService {
 
         newVersion.setValidBetween(null);
         versionIncrementor.initiateOrIncrement(newVersion);
-        accessibilityAssessmentVersionResolver.resolveVersions(newVersion);
+        siteElementVersionResolver.resolveVersions(newVersion);
 
         result = poiRepository.save(newVersion);
 

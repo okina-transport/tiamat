@@ -20,11 +20,10 @@ import org.rutebanken.tiamat.model.ParkingArea;
 import org.rutebanken.tiamat.model.ParkingBay;
 import org.rutebanken.tiamat.repository.ParkingAreasRepository;
 import org.rutebanken.tiamat.service.metrics.MetricsService;
-import org.rutebanken.tiamat.versioning.AccessibilityAssessmentVersionResolver;
+import org.rutebanken.tiamat.versioning.SiteElementVersionResolver;
 import org.rutebanken.tiamat.versioning.VersionIncrementor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,17 +35,20 @@ public class ParkingAreasVersionedSaverService {
 
     private static final Logger logger = LoggerFactory.getLogger(ParkingAreasVersionedSaverService.class);
 
-    @Autowired
-    private ParkingAreasRepository parkingAreasRepository;
+    private final ParkingAreasRepository parkingAreasRepository;
 
-    @Autowired
-    private VersionIncrementor versionIncrementor;
+    private final VersionIncrementor versionIncrementor;
 
-    @Autowired
-    private AccessibilityAssessmentVersionResolver accessibilityAssessmentVersionResolver;
+    private final SiteElementVersionResolver siteElementVersionResolver;
 
-    @Autowired
-    private MetricsService metricsService;
+    private final MetricsService metricsService;
+
+    public ParkingAreasVersionedSaverService(ParkingAreasRepository parkingAreasRepository, VersionIncrementor versionIncrementor, SiteElementVersionResolver siteElementVersionResolver, MetricsService metricsService) {
+        this.parkingAreasRepository = parkingAreasRepository;
+        this.versionIncrementor = versionIncrementor;
+        this.siteElementVersionResolver = siteElementVersionResolver;
+        this.metricsService = metricsService;
+    }
 
     public ParkingArea saveNewVersion(ParkingArea newVersion) {
 
@@ -69,11 +71,11 @@ public class ParkingAreasVersionedSaverService {
 
         newVersion.setValidBetween(null);
         versionIncrementor.initiateOrIncrement(newVersion);
-        accessibilityAssessmentVersionResolver.resolveVersions(newVersion);
+        siteElementVersionResolver.resolveVersions(newVersion);
         for (ParkingBay bay : newVersion.getBays()) {
             bay.setParkingArea(newVersion);
             versionIncrementor.initiateOrIncrement(bay);
-            accessibilityAssessmentVersionResolver.resolveVersions(bay);
+            siteElementVersionResolver.resolveVersions(bay);
         }
 
         result = parkingAreasRepository.save(newVersion);

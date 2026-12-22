@@ -107,12 +107,6 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
         netexParking.setPostalAddress(netexPostalAddress);
     }
 
-    private static String getParkingSuperId(org.rutebanken.tiamat.model.Parking parking) {
-        if (StringUtils.isNotBlank(parking.getNetexId()) && parking.getNetexId().split(":").length == 3){
-            return parking.getNetexId().split(":")[0];
-        }
-        return "MOBIITI";
-    }
 
     private static void mapPaymentMethodBtoA(org.rutebanken.tiamat.model.Parking tiamatParking, Parking netexParking) {
         netexParking.getPaymentMethods().clear();
@@ -800,7 +794,7 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
         return timebandStruct;
     }
 
-    private static void mapVehicleEntrancesMethodAtoB(Parking netexParking, org.rutebanken.tiamat.model.Parking tiamatParking) {
+    private void mapVehicleEntrancesMethodAtoB(Parking netexParking, org.rutebanken.tiamat.model.Parking tiamatParking) {
         if (netexParking.getVehicleEntrances() != null &&
                 CollectionUtils.isNotEmpty(netexParking.getVehicleEntrances().getParkingEntranceForVehiclesRefOrParkingEntranceForVehicles())) {
 
@@ -817,7 +811,7 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
         }
     }
 
-    private static void mapPassengerEntrancesAtoB(Parking netexParking, org.rutebanken.tiamat.model.Parking tiamatParking) {
+    private void mapPassengerEntrancesAtoB(Parking netexParking, org.rutebanken.tiamat.model.Parking tiamatParking) {
         if (netexParking.getEntrances() == null || CollectionUtils.isEmpty(netexParking.getEntrances().getEntranceRefOrEntrance())) {
             return;
         }
@@ -832,7 +826,7 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
         tiamatParking.setPassengerEntrances(passengerEntrances);
     }
 
-    private static ParkingEntrance toTiamatEntrance(SiteEntrance_VersionStructure netexEntrance, ParkingAreaRefs_RelStructure areas) {
+    private ParkingEntrance toTiamatEntrance(SiteEntrance_VersionStructure netexEntrance, ParkingAreaRefs_RelStructure areas) {
         ParkingEntrance tiamatEnt = new ParkingEntrance();
         tiamatEnt.setNetexId(netexEntrance.getId());
 
@@ -871,6 +865,8 @@ public class ParkingMapper extends CustomMapper<Parking, org.rutebanken.tiamat.m
                     .map(VersionOfObjectRefStructure::getRef)
                     .filter(StringUtils::isNotBlank)
                     .findFirst()
+                    // same id as the area, see NetexIdMapper
+                    .map(ref -> ref.startsWith(superId + ":ParkingArea:") ? StringUtils.removeEnd(ref, ":LOC") : ref)
                     .ifPresent(tiamatEnt::setAreaRef);
         }
         return tiamatEnt;

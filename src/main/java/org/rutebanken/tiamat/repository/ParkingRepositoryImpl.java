@@ -564,6 +564,21 @@ public class ParkingRepositoryImpl implements ParkingRepositoryCustom {
     }
 
     @Override
+    public boolean isAreaOfOtherParking(String areaNetexId, String parkingNetexId) {
+        String sql = "SELECT count(*) " +
+                "FROM parking p " +
+                "INNER JOIN parking_parking_areas ppa ON ppa.parking_id = p.id " +
+                "INNER JOIN parking_area pa ON pa.id = ppa.parking_areas_id " +
+                "WHERE pa.netex_id = :areaNetexId AND p.netex_id <> :parkingNetexId";
+
+        Number count = (Number) entityManager.createNativeQuery(sql)
+                .setParameter("areaNetexId", areaNetexId)
+                .setParameter("parkingNetexId", parkingNetexId == null ? "" : parkingNetexId)
+                .getSingleResult();
+        return count.longValue() > 0;
+    }
+
+    @Override
     public Integer findByIdLocForOtherParking(String idLoc, String netexId) {
         String queryString = "SELECT" +
                 "                COUNT(*)" +

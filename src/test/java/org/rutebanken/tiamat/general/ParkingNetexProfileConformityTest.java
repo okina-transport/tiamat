@@ -148,7 +148,7 @@ class ParkingNetexProfileConformityTest extends TiamatIntegrationTest {
             });
             assertThat(opening.getDayTypes()).anySatisfy(dayType -> {
                 assertThat(dayType.getEarliestTime()).isEqualTo(LocalTime.of(9, 30));
-                assertThat(dayType.getDayLength().toString()).isEqualTo("PT4H");
+                assertThat(dayType.getDayLength()).hasToString("PT4H");
             });
             var closing = parking.getAvailabilityConditions().stream().filter(c -> !c.isAvailable()).findFirst().orElseThrow();
             assertThat(closing.getDayTypes()).hasSize(1);
@@ -172,7 +172,7 @@ class ParkingNetexProfileConformityTest extends TiamatIntegrationTest {
             assertThat(properties.getTransportTypeRefs()).containsExactly("PROV1:TransportType:GPL");
             assertThat(properties.getParkingStayList()).containsExactly(
                     org.rutebanken.tiamat.model.ParkingStayEnumeration.SHORT_STAY, org.rutebanken.tiamat.model.ParkingStayEnumeration.LONG_TERM);
-            assertThat(properties.getMaximumStay().toString()).isEqualTo("PT24H");
+            assertThat(properties.getMaximumStay()).hasToString("PT24H");
             assertThat(properties.getSecureParking()).isFalse();
             assertThat(properties.getBayGeometry()).isEqualTo(org.rutebanken.tiamat.model.BayGeometryEnumeration.ORTHOGONAL);
             assertThat(properties.getParkingVisibility()).isEqualTo(org.rutebanken.tiamat.model.ParkingVisibilityEnumeration.DEMARCATED);
@@ -288,7 +288,7 @@ class ParkingNetexProfileConformityTest extends TiamatIntegrationTest {
             assertThat(exceptionalClosing.getOperatingDays()).extracting(org.rutebanken.tiamat.model.OperatingDayValue::getCalendarDate)
                     .containsExactly(LocalDateTime.of(2026, 12, 25, 0, 0), LocalDateTime.of(2026, 12, 31, 0, 0));
             assertThat(exceptionalClosing.getOperatingDays().get(1).getEarliestTime()).isEqualTo(LocalTime.of(18, 0));
-            assertThat(exceptionalClosing.getOperatingDays().get(1).getDayLength().toString()).isEqualTo("PT6H");
+            assertThat(exceptionalClosing.getOperatingDays().get(1).getDayLength()).hasToString("PT6H");
             assertThat(exceptionalClosing.getOperatingDays().get(1).getName()).isEqualTo("Saint-Sylvestre");
             assertThat(exceptionalClosing.getWithConditionRef()).isEqualTo("PROV1:ValidityTrigger:travaux");
             assertThat(levelParking.getValidityTriggers()).hasSize(1).allSatisfy(trigger -> {
@@ -401,7 +401,7 @@ class ParkingNetexProfileConformityTest extends TiamatIntegrationTest {
                 .containsExactlyInAnyOrder(
                         org.assertj.core.groups.Tuple.tuple(StakeholderRoleTypeEnumeration.ENTITY_LEGAL_OWNERSHIP, owner.getId()),
                         org.assertj.core.groups.Tuple.tuple(StakeholderRoleTypeEnumeration.OPERATION, operator.getId()),
-                        org.assertj.core.groups.Tuple.tuple(StakeholderRoleTypeEnumeration.PLANNING, "MOBIITI:Organisation:23690001200015"));
+                        org.assertj.core.groups.Tuple.tuple(StakeholderRoleTypeEnumeration.PLANNING, "NSR:Organisation:23690001200015"));
         var planningRole = responsibilitySet.getRoles().getResponsibilityRoleAssignment().stream()
                 .filter(role -> role.getStakeholderRoleType().contains(StakeholderRoleTypeEnumeration.PLANNING)).findFirst().orElseThrow();
         assertThat(planningRole.getDataRoleType()).containsExactly(DataRoleTypeEnumeration.CREATES);
@@ -627,6 +627,159 @@ class ParkingNetexProfileConformityTest extends TiamatIntegrationTest {
         assertThat(second.getOrganisationRef().getValue().getRef()).isEqualTo(first.getOrganisationRef().getValue().getRef());
         assertThat(second.getValidityConditions().getValidityConditionRefOrValidBetweenOrValidityCondition_())
                 .hasSameSizeAs(first.getValidityConditions().getValidityConditionRefOrValidBetweenOrValidityCondition_());
+    }
+
+    @Test
+    void reimportOfExportedFileKeepsAreaIdsAndReferences() throws Exception {
+        assertThat(runNetexParkingImport(RESOURCES_DIR + COMPLETE_FILE).getStatus()).isEqualTo(JobStatus.FINISHED);
+        List<String> areaIds = areaIds(COMPLETE_PARKING_ID);
+
+        Path exportedFile = Files.createTempFile("parkings_exportes", ".xml");
+        try {
+            Files.write(exportedFile, exportParkings());
+            assertThat(runNetexParkingImport(exportedFile.toString()).getStatus()).isEqualTo(JobStatus.FINISHED);
+        } finally {
+            Files.deleteIfExists(exportedFile);
+        }
+
+        assertThat(areaIds(COMPLETE_PARKING_ID)).containsExactlyInAnyOrderElementsOf(areaIds).noneMatch(id -> id.endsWith(":LOC"));
+        transactionTemplate.executeWithoutResult(status -> assertThat(findImportedParking(COMPLETE_PARKING_ID).getVehicleEntrances())
+                .extracting(org.rutebanken.tiamat.model.ParkingEntrance::getAreaRef).isNotEmpty().allMatch(areaIds::contains));
+        assertEntranceRefersToExportedArea("complet");
+    }
+
+    @Test
+    void newParkingDoesNotShareAreaOfAnotherParking() throws Exception {
+        assertThat(runNetexParkingImport(RESOURCES_DIR + COMPLETE_FILE).getStatus()).isEqualTo(JobStatus.FINISHED);
+
+        assertAreaOfAnotherParkingIsReplaced();
+    }
+
+    @Test
+    void existingParkingDoesNotTakeAreaOfAnotherParking() throws Exception {
+        assertThat(runNetexParkingImport(RESOURCES_DIR + COMPLETE_FILE).getStatus()).isEqualTo(JobStatus.FINISHED);
+        assertThat(runNetexParkingImport(variantOfOtherParking("un", "45.862400", "niveau0", "PROV1:ParkingArea:autre:LOC")).getStatus()).isEqualTo(JobStatus.FINISHED);
+
+        assertAreaOfAnotherParkingIsReplaced();
+    }
+
+    private void assertAreaOfAnotherParkingIsReplaced() throws Exception {
+        List<String> areaIds = areaIds(COMPLETE_PARKING_ID);
+        String sharedId = areaIds.getFirst();
+        String file = variantOfOtherParking("un", "45.862400", "niveau0", sharedId + ":LOC");
+
+        assertThat(runNetexParkingImport(file).getStatus()).isEqualTo(JobStatus.FINISHED);
+        String ownId = areaIdByOriginalId("FR:69123:Parking:un:LOC", sharedId);
+        assertThat(runNetexParkingImport(file).getStatus()).isEqualTo(JobStatus.FINISHED);
+
+        assertThat(areaIdByOriginalId("FR:69123:Parking:un:LOC", sharedId)).isEqualTo(ownId).isNotEqualTo(sharedId);
+        assertThat(areaIds(COMPLETE_PARKING_ID)).containsExactlyInAnyOrderElementsOf(areaIds);
+        assertThat(parkingAreasRepository.findAll()).extracting(org.rutebanken.tiamat.model.ParkingArea::getNetexId).hasSize(6).doesNotHaveDuplicates();
+        assertEntranceRefersToExportedArea("un");
+    }
+
+    private String areaIdByOriginalId(String parkingId, String originalId) {
+        return transactionTemplate.execute(status -> findImportedParking(parkingId).getParkingAreas().stream()
+                .filter(area -> area.getOriginalIds().contains(originalId))
+                .findFirst().orElseThrow().getNetexId());
+    }
+
+    private void assertEntranceRefersToExportedArea(String producerCode) throws Exception {
+        Parking exported = exportedParking(members(publicationDeliveryUnmarshaller.unmarshal(new ByteArrayInputStream(exportParkings()))), producerCode);
+        var areaRef = exported.getVehicleEntrances().getParkingEntranceForVehiclesRefOrParkingEntranceForVehicles().stream()
+                .map(entrance -> entrance instanceof JAXBElement<?> element ? element.getValue() : entrance)
+                .map(ParkingEntranceForVehicles.class::cast)
+                .findFirst().orElseThrow()
+                .getAreas().getParkingAreaRef().getFirst().getValue();
+        assertThat(exported.getParkingAreas().getParkingAreaRefOrParkingArea_()).extracting(JAXBElement::getValue)
+                .filteredOn(area -> ((EntityInVersionStructure) area).getId().equals(areaRef.getRef()))
+                .hasSize(1)
+                .allSatisfy(area -> assertThat(areaRef.getVersion()).isEqualTo(((EntityInVersionStructure) area).getVersion()));
+    }
+
+    @Test
+    void numberOfImportedAreaIsNotGivenToAnotherArea() throws Exception {
+        assertThat(runNetexParkingImport(RESOURCES_DIR + COMPLETE_FILE).getStatus()).isEqualTo(JobStatus.FINISHED);
+        // the two other areas of the imported parking take the next two numbers
+        long importedNumber = areaIds(COMPLETE_PARKING_ID).stream().mapToLong(id -> Long.parseLong(id.split(":")[2])).max().orElseThrow() + 3;
+
+        assertThat(runNetexParkingImport(variantOfOtherParking("un", "45.862400", "autopartage", "NSR:ParkingArea:" + importedNumber + ":LOC")).getStatus()).isEqualTo(JobStatus.FINISHED);
+        assertThat(runNetexParkingImport(variantOfOtherParking("deux", "45.962400", "autopartage", "PROV1:ParkingArea:autre:LOC")).getStatus()).isEqualTo(JobStatus.FINISHED);
+
+        assertThat(parkingAreasRepository.findAll()).extracting(area -> area.getNetexId().replace(":LOC", "")).doesNotHaveDuplicates();
+        assertThat(areaIds("FR:69123:Parking:un:LOC")).contains("NSR:ParkingArea:" + importedNumber);
+    }
+
+    private static String variantOfOtherParking(String code, String latitude, String producerArea, String areaId) throws IOException {
+        return variant(xml -> xml
+                .replace("Parking:complet:LOC", "Parking:" + code + ":LOC")
+                .replace("Parking Saint-Jean", "Parking " + code)
+                .replace("45.762400", latitude)
+                .replace("PROV1:ParkingArea:" + producerArea + ":LOC", areaId));
+    }
+
+    private List<String> areaIds(String parkingId) {
+        return transactionTemplate.execute(status -> findImportedParking(parkingId).getParkingAreas().stream()
+                .map(org.rutebanken.tiamat.model.ParkingArea::getNetexId).toList());
+    }
+
+    @Test
+    void reimportKeepsEquipmentsOfAreasAbsentFromTheFile() throws Exception {
+        // an accessibility assessment in the parking would hide the version conflict of the equipments
+        java.util.function.UnaryOperator<String> withoutAssessments = xml -> xml.replaceAll("(?s)<AccessibilityAssessment .*?</AccessibilityAssessment>", "");
+        Job firstImport = runNetexParkingImport(variant(xml -> withoutAssessments.apply(xml).replace("<ParkingPaymentCode>N0</ParkingPaymentCode>", """
+                <placeEquipments id="PROV1:PlaceEquipments:niveau0">
+                    <CycleStorageEquipment id="PROV1:CycleStorageEquipment:niveau0" version="1"><NumberOfSpaces>20</NumberOfSpaces></CycleStorageEquipment>
+                </placeEquipments>
+                <ParkingPaymentCode>N0</ParkingPaymentCode>""")));
+        assertThat(firstImport.getStatus()).isEqualTo(JobStatus.FINISHED);
+        String equipmentId = areaEquipmentId();
+
+        String withoutAreas = variant(xml -> withoutAssessments.apply(xml)
+                .replaceFirst("(?s)<parkingAreas>.*?</parkingAreas>", "")
+                .replaceAll("(?s)<areas>.*?</areas>", ""));
+        for (int i = 0; i < 2; i++) {
+            Job reimport = runNetexParkingImport(withoutAreas);
+            assertThat(reimport.getStatus()).isEqualTo(JobStatus.FINISHED);
+            assertThat(reimport.getErrors()).isNullOrEmpty();
+            assertThat(areaEquipmentId()).isEqualTo(equipmentId);
+        }
+    }
+
+    @Test
+    void parkingsDoNotShareEquipmentsHavingTheSameId() throws Exception {
+        String file = variant(xml -> withAreaEquipment(xml, "NSR:CycleStorageEquipment:9001"));
+        String otherFile = variant(xml -> withAreaEquipment(xml, "NSR:CycleStorageEquipment:9001")
+                .replace("Parking:complet:LOC", "Parking:un:LOC")
+                .replace("Parking Saint-Jean", "Parking un")
+                .replace("45.762400", "45.862400"));
+
+        for (String imported : List.of(file, otherFile, file, otherFile)) {
+            Job job = runNetexParkingImport(imported);
+            assertThat(job.getStatus()).isEqualTo(JobStatus.FINISHED);
+            assertThat(job.getErrors()).isNullOrEmpty();
+        }
+
+        assertThat(areaEquipmentId("FR:69123:Parking:un:LOC")).isNotNull().isNotEqualTo(areaEquipmentId(COMPLETE_PARKING_ID));
+    }
+
+    private static String withAreaEquipment(String xml, String equipmentId) {
+        return xml.replace("<ParkingPaymentCode>N0</ParkingPaymentCode>", """
+                <placeEquipments id="PROV1:PlaceEquipments:niveau0">
+                    <CycleStorageEquipment id="%s" version="1"><NumberOfSpaces>20</NumberOfSpaces></CycleStorageEquipment>
+                </placeEquipments>
+                <ParkingPaymentCode>N0</ParkingPaymentCode>""".formatted(equipmentId));
+    }
+
+    private String areaEquipmentId() {
+        return areaEquipmentId(COMPLETE_PARKING_ID);
+    }
+
+    private String areaEquipmentId(String parkingId) {
+        return transactionTemplate.execute(status -> findImportedParking(parkingId).getParkingAreas().stream()
+                .filter(area -> area.getPlaceEquipments() != null)
+                .findFirst().orElseThrow()
+                .getPlaceEquipments().getInstalledEquipment().getFirst().getNetexId());
     }
 
     @Test
@@ -899,13 +1052,7 @@ class ParkingNetexProfileConformityTest extends TiamatIntegrationTest {
     void reportsMissingRequiredDataOfComponents() throws IOException {
         Job job = runNetexParkingImport(variant(xml -> xml
                 .replaceFirst("<IsAvailable>false</IsAvailable>", "")
-                .replace("<spaces>\n"
-                                + "                                        <ParkingCapacity id=\"PROV1:ParkingCapacity:niveau0\" version=\"1\">\n"
-                                + "                                            <ParkingUserType>registeredDisabled</ParkingUserType>\n"
-                                + "                                            <NumberOfSpaces>12</NumberOfSpaces>\n"
-                                + "                                        </ParkingCapacity>\n"
-                                + "                                    </spaces>",
-                        "")
+                .replaceFirst("(?s)<spaces>\\s*<ParkingCapacity id=\"PROV1:ParkingCapacity:niveau0\".*?</spaces>", "")
                 .replace("<Parking id=\"" + LEVEL_PARKING_ID + "\" version=\"1\"", "<Parking id=\"" + LEVEL_PARKING_ID + "\" version=\"1.0\"")
                 .replace("<FuelType>liquidGas</FuelType>", "")));
 

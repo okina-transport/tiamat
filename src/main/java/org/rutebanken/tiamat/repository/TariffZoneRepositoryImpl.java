@@ -26,7 +26,6 @@ import org.hibernate.Hibernate;
 import org.hibernate.ScrollMode;
 import org.hibernate.ScrollableResults;
 import org.hibernate.Session;
-import org.hibernate.internal.SessionImpl;
 import org.hibernate.query.NativeQuery;
 import org.rutebanken.tiamat.exporter.params.TariffZoneSearch;
 import org.rutebanken.tiamat.model.TariffZone;
@@ -49,17 +48,6 @@ import java.util.stream.Collectors;
 @Transactional
 public class TariffZoneRepositoryImpl implements TariffZoneRepositoryCustom {
 
-    private static final Logger logger = LoggerFactory.getLogger(TariffZoneRepositoryImpl.class);
-
-    @PersistenceContext
-    private EntityManager entityManager;
-
-    @Autowired
-    private SearchHelper searchHelper;
-
-    @Autowired
-    private TariffZoneQueryFromSearchBuilder tariffZoneQueryFromSearchBuilder;
-
     protected static final String SQL_TARIFF_ZONE_KEY_VALUES = "SELECT tz.netex_id " +
             "FROM tariff_zone tz " +
             "INNER JOIN tariff_zone_key_values tzkv " +
@@ -68,11 +56,18 @@ public class TariffZoneRepositoryImpl implements TariffZoneRepositoryCustom {
             "ON tzkv.key_values_id = v.value_id " +
             "WHERE tzkv.key_values_key = :key " +
             "AND v.items = :item ";
+    private static final Logger logger = LoggerFactory.getLogger(TariffZoneRepositoryImpl.class);
+    @PersistenceContext
+    private EntityManager entityManager;
+    @Autowired
+    private SearchHelper searchHelper;
+    @Autowired
+    private TariffZoneQueryFromSearchBuilder tariffZoneQueryFromSearchBuilder;
 
     @Override
     public List<TariffZone> findTariffZones(TariffZoneSearch search) {
         Pair<String, Map<String, Object>> pair = tariffZoneQueryFromSearchBuilder.buildQueryFromSearch(search);
-        Session session = entityManager.unwrap(SessionImpl.class);
+        Session session = entityManager.unwrap(Session.class);
         NativeQuery nativeQuery = session.createNativeQuery(pair.getFirst());
         nativeQuery.addEntity(TariffZone.class);
 

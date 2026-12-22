@@ -15,12 +15,13 @@
 
 package org.rutebanken.tiamat.repository;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.Query;
 import org.apache.commons.lang3.StringUtils;
-
 import org.hibernate.ScrollMode;
 import org.hibernate.ScrollableResults;
 import org.hibernate.Session;
-import org.hibernate.internal.SessionImpl;
 import org.hibernate.query.NativeQuery;
 import org.rutebanken.tiamat.exporter.params.GroupOfStopPlacesSearch;
 import org.rutebanken.tiamat.model.GroupOfStopPlaces;
@@ -32,9 +33,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.util.Pair;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
-import jakarta.persistence.Query;
 import java.util.*;
 
 public class GroupOfStopPlacesRepositoryImpl implements GroupOfStopPlacesRepositoryCustom {
@@ -54,7 +52,7 @@ public class GroupOfStopPlacesRepositoryImpl implements GroupOfStopPlacesReposit
     public List<GroupOfStopPlaces> findGroupOfStopPlaces(GroupOfStopPlacesSearch search) {
 
         Pair<String, Map<String, Object>> pair = groupOfStopPlacesQueryFromSearchBuilder.buildQueryFromSearch(search);
-        Session session = entityManager.unwrap(SessionImpl.class);
+        Session session = entityManager.unwrap(Session.class);
         NativeQuery query = session.createNativeQuery(pair.getFirst());
         query.addEntity(GroupOfStopPlaces.class);
 

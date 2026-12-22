@@ -1,10 +1,8 @@
 package org.rutebanken.tiamat.service.batch;
 
 import org.hibernate.Session;
-import org.hibernate.internal.SessionImpl;
 import org.rutebanken.tiamat.dtoassembling.dto.JbvCodeMappingDto;
 import org.rutebanken.tiamat.exporter.async.ParentStopFetchingIterator;
-import org.rutebanken.tiamat.exporter.eviction.SessionEntitiesEvictor;
 import org.rutebanken.tiamat.exporter.params.ExportParams;
 import org.rutebanken.tiamat.exporter.params.StopPlaceSearch;
 import org.rutebanken.tiamat.lock.LockException;

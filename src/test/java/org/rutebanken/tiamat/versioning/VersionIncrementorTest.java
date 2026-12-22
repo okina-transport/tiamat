@@ -18,11 +18,9 @@ package org.rutebanken.tiamat.versioning;
 import org.junit.jupiter.api.Test;
 import org.rutebanken.tiamat.model.Quay;
 import org.rutebanken.tiamat.model.StopPlace;
-import org.springframework.test.annotation.DirtiesContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class VersionIncrementorTest {
     @Test
     public void stopPlaceQuayShouldAlsoHaveItsVersionIncremented() {

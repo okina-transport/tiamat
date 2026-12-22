@@ -21,7 +21,6 @@ import org.rutebanken.tiamat.TiamatIntegrationTest;
 import org.rutebanken.tiamat.model.TariffZone;
 import org.rutebanken.tiamat.repository.TariffZoneRepository;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.annotation.DirtiesContext;
 
 
 import javax.xml.namespace.QName;
@@ -31,7 +30,6 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class TariffZonesFromStopsExporterTest extends TiamatIntegrationTest {
 
     private static final ObjectFactory netexObjectFactory = new ObjectFactory();

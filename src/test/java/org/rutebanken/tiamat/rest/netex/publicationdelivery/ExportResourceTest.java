@@ -31,7 +31,6 @@ import org.rutebanken.tiamat.model.StopPlaceReference;
 import org.rutebanken.tiamat.rest.exception.TiamatBusinessException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.validation.BindException;
 import org.xml.sax.SAXException;
 
@@ -54,7 +53,6 @@ import static org.rutebanken.tiamat.exporter.params.StopPlaceSearch.newStopPlace
 /**
  * Tests synchronous export
  */
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class ExportResourceTest extends TiamatIntegrationTest {
 
     private static final ObjectFactory netexObjectFactory = new ObjectFactory();

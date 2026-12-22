@@ -4,13 +4,11 @@ package org.rutebanken.tiamat.dtoassembling.dto;
 import org.junit.jupiter.api.Test;
 import org.rutebanken.tiamat.model.StopTypeEnumeration;
 import org.rutebanken.tiamat.time.ExportTimeZone;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class IdMappingDtoCsvMapperTest {
 
     private IdMappingDtoCsvMapper mapper = new IdMappingDtoCsvMapper(new ExportTimeZone());

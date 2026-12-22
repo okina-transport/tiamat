@@ -18,14 +18,12 @@ package org.rutebanken.tiamat.exporter.async;
 import org.junit.jupiter.api.Test;
 import org.rutebanken.netex.model.*;
 import org.rutebanken.tiamat.exporter.params.ExportParams;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class NetexReferenceRemovingIteratorTest {
 
     private static final ObjectFactory netexObjectFactory = new ObjectFactory();

@@ -23,7 +23,6 @@ import org.rutebanken.tiamat.dtoassembling.dto.IdMappingDtoCsvMapper;
 import org.rutebanken.tiamat.model.StopTypeEnumeration;
 import org.rutebanken.tiamat.repository.QuayRepository;
 import org.rutebanken.tiamat.time.ExportTimeZone;
-import org.springframework.test.annotation.DirtiesContext;
 
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
@@ -38,7 +37,6 @@ import java.util.Arrays;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class DtoQuayResourceTest {
 
     private QuayRepository quayRepository = mock(QuayRepository.class);

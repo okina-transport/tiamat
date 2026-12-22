@@ -23,7 +23,6 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.junit.jupiter.api.Test;
 import org.rutebanken.tiamat.config.GeometryFactoryConfig;
 import org.rutebanken.tiamat.model.*;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.lang.reflect.InvocationTargetException;
 import java.time.Instant;
@@ -32,7 +31,6 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class GenericObjectDifferTest {
 
     private static final GenericObjectDiffer genericObjectDiffer = new GenericObjectDiffer();

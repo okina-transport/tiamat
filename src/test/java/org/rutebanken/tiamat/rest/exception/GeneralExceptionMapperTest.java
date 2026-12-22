@@ -23,14 +23,12 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.rutebanken.tiamat.config.Messages;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.TransactionSystemException;
 
 import java.io.FileNotFoundException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class GeneralExceptionMapperTest {
 
     @Mock

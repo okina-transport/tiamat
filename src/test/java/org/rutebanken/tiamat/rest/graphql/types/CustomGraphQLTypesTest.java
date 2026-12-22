@@ -20,7 +20,6 @@ import graphql.schema.GraphQLEnumValueDefinition;
 import org.junit.jupiter.api.Test;
 import org.rutebanken.tiamat.exporter.params.ExportParams;
 import org.rutebanken.tiamat.model.LimitationStatusEnumeration;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -32,7 +31,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class CustomGraphQLTypesTest {
 
     @Test

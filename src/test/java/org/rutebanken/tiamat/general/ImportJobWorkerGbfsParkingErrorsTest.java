@@ -19,7 +19,6 @@ import org.rutebanken.tiamat.repository.JobRepository;
 import org.rutebanken.tiamat.repository.OrganisationRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -36,7 +35,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.when;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class ImportJobWorkerGbfsParkingErrorsTest extends TiamatIntegrationTest {
 
     private static final String GLOBAL_URL = "http://mock-gbfs.test/gbfs.json";

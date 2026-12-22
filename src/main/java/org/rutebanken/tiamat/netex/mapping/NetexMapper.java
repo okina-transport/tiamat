@@ -28,6 +28,7 @@ import org.rutebanken.tiamat.model.SpecificParkingAreaUsageEnumeration;
 import org.rutebanken.tiamat.model.Value;
 import org.rutebanken.tiamat.netex.NetexUtils;
 import org.rutebanken.tiamat.netex.mapping.converter.QuayListConverter;
+import org.rutebanken.tiamat.netex.mapping.converter.VersionConverter;
 import org.rutebanken.tiamat.netex.mapping.mapper.*;
 import org.rutebanken.tiamat.repository.QuayRepository;
 import org.rutebanken.tiamat.repository.StopPlaceRepository;
@@ -84,6 +85,7 @@ public class NetexMapper {
         }
 
         converters.forEach(converter -> mapperFactory.getConverterFactory().registerConverter(converter));
+        mapperFactory.getConverterFactory().registerConverter(VersionConverter.ID, new VersionConverter());
 
         // Issues with registering multiple mappers
         mapperFactory.registerMapper(keyListToKeyValuesMapMapper);
@@ -201,6 +203,7 @@ public class NetexMapper {
         mapperFactory.classMap(ParkingCapacity.class, org.rutebanken.tiamat.model.ParkingCapacity.class)
                 .fieldBToA("netexId", "id")
                 .customize(new ParkingCapacityMapper())
+                .fieldMap("version").converter(VersionConverter.ID).add()
                 .byDefault()
                 .register();
 
@@ -215,6 +218,7 @@ public class NetexMapper {
         mapperFactory.classMap(InstalledEquipment_VersionStructure.class, org.rutebanken.tiamat.model.InstalledEquipment_VersionStructure.class)
                 .fieldBToA("netexId", "id")
                 .customize(new InstalledEquipmentMapper())
+                .fieldMap("version").converter(VersionConverter.ID).add()
                 .byDefault()
                 .register();
 
@@ -281,6 +285,7 @@ public class NetexMapper {
 
         mapperFactory.classMap(AccessibilityAssessment.class, org.rutebanken.tiamat.model.AccessibilityAssessment.class)
                 .customize(accessibilityAssessmentMapper)
+                .fieldMap("version").converter(VersionConverter.ID).add()
                 .exclude("id")
                 .byDefault()
                 .register();

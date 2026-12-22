@@ -89,6 +89,8 @@ public class NetexImporter {
             throw new RuntimeException(responseMessage);
         }
 
+        NetexUtils.inlineReferencedAvailabilityConditions(publicationDeliveryStructure);
+
         BeanPropertyBindingResult bindingResult = new BeanPropertyBindingResult(publicationDeliveryStructure, "publicationDelivery");
         publicationDeliveryValidator.validate(publicationDeliveryStructure, bindingResult);
 

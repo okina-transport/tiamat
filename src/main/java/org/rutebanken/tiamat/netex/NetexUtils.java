@@ -15,6 +15,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.rutebanken.tiamat.importer.NetexImporter.IMPORT_CORRELATION_ID;
@@ -112,16 +114,41 @@ public class NetexUtils {
 
         List<GeneralFrame> generalFrames = getFrames(GeneralFrame.class, publicationDeliveryStructure);
         if (generalFrames.size() > 1 && generalFrames.stream().anyMatch(NetexUtils::containsParking)) {
-            return generalFrames.stream()
-                    .filter(publicationDeliveryHelper::hasGeneralFrame)
-                    .flatMap(generalFrame -> generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().stream())
-                    .collect(Collectors.toList());
+            return getGeneralFrameMembers(publicationDeliveryStructure);
         }
 
-        if (publicationDeliveryHelper.hasGeneralFrame(netexGeneralFrame)) {
+        if (netexGeneralFrame.getMembers() != null) {
             return netexGeneralFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity();
         }
-        return null;
+        return List.of();
+    }
+
+    /**
+     * @return the members of all the general frames, at the top level of the file or in a composite frame
+     */
+    public static List<JAXBElement<? extends EntityStructure>> getGeneralFrameMembers(PublicationDeliveryStructure publicationDelivery) {
+        return getFrames(GeneralFrame.class, publicationDelivery).stream()
+                .filter(generalFrame -> generalFrame.getMembers() != null)
+                .flatMap(generalFrame -> generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().stream())
+                .collect(Collectors.toList());
+    }
+
+    // French profile: the conditions shared by the parkings are in the NETEX_COMMUN frame and the parkings only refer to them
+    public static void inlineReferencedAvailabilityConditions(PublicationDeliveryStructure publicationDelivery) {
+        List<JAXBElement<? extends EntityStructure>> members = getGeneralFrameMembers(publicationDelivery);
+        Map<String, AvailabilityCondition> conditions = getMembers(AvailabilityCondition.class, members).stream()
+                .collect(Collectors.toMap(AvailabilityCondition::getId, Function.identity(), (first, second) -> first));
+        if (conditions.isEmpty()) {
+            return;
+        }
+        ObjectFactory objectFactory = new ObjectFactory();
+        getMembers(Parking.class, members).stream()
+                .filter(parking -> parking.getValidityConditions() != null)
+                .forEach(parking -> parking.getValidityConditions().getValidityConditionRefOrValidBetweenOrValidityCondition_()
+                        .replaceAll(condition -> condition instanceof JAXBElement<?> jaxb
+                                && jaxb.getValue() instanceof ValidityConditionRefStructure ref
+                                && conditions.containsKey(ref.getRef())
+                                ? objectFactory.createAvailabilityCondition(conditions.get(ref.getRef())) : condition));
     }
 
     private static boolean containsParking(GeneralFrame generalFrame) {

@@ -152,7 +152,7 @@ class ImportJobWorkerParkingErrorsTest extends TiamatIntegrationTest {
         assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
         assertThat(job.getErrors()).containsExactly(
                 JobError.error(AnalyzeImportErrorType.INVALID_FORMAT_ENUM)
-                        .withParam("field", "type_usagers").withParam("allowedValues", "tous, abonnés, allUsers, staff, visitors, registeredDisabled, registered, rental, doctors, residentsWithPermits, reservationHolders, emergencyServices, other, all")
+                        .withParam("field", "type_usagers").withParam("allowedValues", "tous, abonnés, allUsers, staff, visitors, registeredDisabled, registered, rental, doctors, residentsWithPermits, reservationHolders, emergencyServices, other, all, impairedMobility")
                         .withParam("line", "2").withParam("errorValue", "visiteurs"),
                 JobError.error(AnalyzeImportErrorType.INVALID_FORMAT_ENUM)
                         .withParam("field", "type_ouvrage")

@@ -55,6 +55,13 @@ public class NetexIdHelperTest {
     }
 
     @Test
+    public void prefixOfFrenchProfileIdIsCountryAndInseeCode() {
+        assertThat(netexIdHelper.extractIdPrefix("FR:44109:CycleStorageEquipment:EQ0400001:LOC")).isEqualTo("FR:44109");
+        assertThat(netexIdHelper.extractIdPrefix("FR:44109:AccessibilityAssessment:0400001_ACC:LOC")).isEqualTo("FR:44109");
+        assertThat(netexIdHelper.extractIdPrefix("PROV1:Quay:toto")).isEqualTo("PROV1");
+    }
+
+    @Test
     public void idWithLessThanThreeColonIsNotNetexId() {
         assertThat(NetexIdHelper.isNetexId("AVI:StopPlace321")).isFalse();
     }

@@ -28,7 +28,8 @@ public enum ParkingUserEnumeration {
     RESERVATION_HOLDERS("reservationHolders"),
     EMERGENCY_SERVICES("emergencyServices"),
     OTHER("other"),
-    ALL("all");
+    ALL("all"),
+    IMPAIRED_MOBILITY("impairedMobility");
     private final String value;
 
     ParkingUserEnumeration(String v) {
@@ -42,6 +43,10 @@ public enum ParkingUserEnumeration {
             }
         }
         throw new IllegalArgumentException(v);
+    }
+
+    public boolean isReducedMobility() {
+        return this == REGISTERED_DISABLED || this == IMPAIRED_MOBILITY;
     }
 
     public String value() {

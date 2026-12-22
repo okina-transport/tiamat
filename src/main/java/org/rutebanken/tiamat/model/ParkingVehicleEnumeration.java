@@ -51,7 +51,8 @@ public enum ParkingVehicleEnumeration {
     UNDEFINED("undefined"),
     OTHER("other"),
     ALL_PASSENGER_VEHICLES("allPassengerVehicles"),
-    ALL("all");
+    ALL("all"),
+    CYCLE("cycle");
     private final String value;
 
     ParkingVehicleEnumeration(String v) {

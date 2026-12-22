@@ -288,7 +288,7 @@ class ParkingUpdater implements DataFetcher<List<Parking>> {
                     .filter(Objects::nonNull)
                     .flatMap(Collection::stream)
                     .filter(space -> space.getNumberOfSpaces() != null)
-                    .filter(space -> space.getParkingUserType() != ParkingUserEnumeration.REGISTERED_DISABLED)
+                    .filter(space -> space.getParkingUserType() == null || !space.getParkingUserType().isReducedMobility())
                     .mapToInt(space -> space.getNumberOfSpaces().intValue())
                     .sum();
 
@@ -297,7 +297,7 @@ class ParkingUpdater implements DataFetcher<List<Parking>> {
                     .filter(Objects::nonNull)
                     .flatMap(Collection::stream)
                     .filter(space -> space.getNumberOfSpaces() != null)
-                    .filter(space -> space.getParkingUserType() != ParkingUserEnumeration.REGISTERED_DISABLED)
+                    .filter(space -> space.getParkingUserType() == null || !space.getParkingUserType().isReducedMobility())
                     .mapToInt(space -> space.getNumberOfCarsharingSpaces() != null ? space.getNumberOfCarsharingSpaces().intValue() : 0)
                     .sum();
 
@@ -307,7 +307,7 @@ class ParkingUpdater implements DataFetcher<List<Parking>> {
                     .filter(Objects::nonNull)
                     .flatMap(Collection::stream)
                     .filter(space -> space.getNumberOfSpaces() != null)
-                    .filter(space -> space.getParkingUserType() != null && space.getParkingUserType().equals(ParkingUserEnumeration.REGISTERED_DISABLED))
+                    .filter(space -> space.getParkingUserType() != null && space.getParkingUserType().isReducedMobility())
                     .mapToInt(space -> space.getNumberOfSpaces().intValue())
                     .sum();
 
@@ -571,11 +571,16 @@ class ParkingUpdater implements DataFetcher<List<Parking>> {
         ParkingCapacity existing = remainingExistingSpaces.stream()
                 .filter(s -> parkingUserType != null && parkingUserType.equals(s.getParkingUserType()))
                 .findFirst()
+                // the client only knows registeredDisabled: it must update the impairedMobility spaces of a NeTEx import, not add to them
+                .or(() -> remainingExistingSpaces.stream()
+                        .filter(s -> parkingUserType != null && parkingUserType.isReducedMobility()
+                                && s.getParkingUserType() != null && s.getParkingUserType().isReducedMobility())
+                        .findFirst())
                 .orElse(null);
         remainingExistingSpaces.remove(existing);
 
         ParkingCapacity capacity = existing != null ? versionCreator.createCopy(existing, ParkingCapacity.class) : new ParkingCapacity();
-        capacity.setParkingUserType(parkingUserType);
+        capacity.setParkingUserType(existing != null ? existing.getParkingUserType() : parkingUserType);
         if (input.containsKey(PARKING_VEHICLE_TYPE)) {
             capacity.setParkingVehicleType(get(input, PARKING_VEHICLE_TYPE));
         }

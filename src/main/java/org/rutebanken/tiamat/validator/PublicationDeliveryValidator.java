@@ -40,10 +40,7 @@ public class PublicationDeliveryValidator implements Validator {
     @Override
     public void validate(@NotNull Object target, @NotNull Errors errors) {
         var publicationDelivery = (PublicationDeliveryStructure) target;
-        ParkingFrameReferences references = ParkingFrameReferences.of(NetexUtils.getFrames(GeneralFrame.class, publicationDelivery).stream()
-                .filter(generalFrame -> generalFrame.getMembers() != null)
-                .flatMap(generalFrame -> generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().stream())
-                .toList());
+        ParkingFrameReferences references = ParkingFrameReferences.of(NetexUtils.getGeneralFrameMembers(publicationDelivery));
         errors.pushNestedPath("dataObjects");
         for (int i = 0; i < publicationDelivery.getDataObjects().getCompositeFrameOrCommonFrame().size(); i++) {
             var frame = publicationDelivery.getDataObjects().getCompositeFrameOrCommonFrame().get(i);

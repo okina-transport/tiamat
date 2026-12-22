@@ -141,7 +141,4 @@ public class PublicationDeliveryHelper {
                 .findFirst().orElse(null);
     }
 
-    public boolean hasGeneralFrame(GeneralFrame generalFrame) {
-        return generalFrame!= null;
-    }
 }

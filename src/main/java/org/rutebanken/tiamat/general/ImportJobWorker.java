@@ -405,9 +405,7 @@ public class ImportJobWorker implements Runnable {
      * composite frame (see {@link NetexImporter}).
      */
     private static boolean containsParking(PublicationDeliveryStructure publicationDelivery) {
-        return NetexUtils.getFrames(GeneralFrame.class, publicationDelivery).stream()
-                .filter(generalFrame -> generalFrame.getMembers() != null)
-                .flatMap(generalFrame -> generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().stream())
+        return NetexUtils.getGeneralFrameMembers(publicationDelivery).stream()
                 .anyMatch(member -> member.getValue() instanceof org.rutebanken.netex.model.Parking);
     }
 

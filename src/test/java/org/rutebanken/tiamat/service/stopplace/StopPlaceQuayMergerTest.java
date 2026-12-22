@@ -23,7 +23,6 @@ import org.rutebanken.tiamat.model.*;
 import org.rutebanken.tiamat.repository.CleanTablesTools;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.annotation.DirtiesContext;
 
 import jakarta.transaction.Transactional;
 import java.math.BigInteger;
@@ -32,7 +31,6 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper.MERGED_ID_KEY;
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class StopPlaceQuayMergerTest extends TiamatIntegrationTest {
 
     @Autowired

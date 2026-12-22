@@ -17,7 +17,6 @@ package org.rutebanken.tiamat.versioning.util;
 
 import org.junit.jupiter.api.Test;
 import org.rutebanken.tiamat.model.AccessibilityAssessment;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.util.ArrayList;
 
@@ -25,7 +24,6 @@ import java.util.ArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.rutebanken.tiamat.model.LimitationStatusEnumeration.*;
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class MobilityImpairedAccessCalculatorTest {
 
     @Test

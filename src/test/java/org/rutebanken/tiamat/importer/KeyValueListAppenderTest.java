@@ -18,7 +18,6 @@ package org.rutebanken.tiamat.importer;
 import org.junit.jupiter.api.Test;
 import org.rutebanken.tiamat.model.StopPlace;
 import org.rutebanken.tiamat.model.Value;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.util.List;
 
@@ -26,7 +25,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper.EXTERNAL_REF;
 import static org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper.ORIGINAL_ID_KEY;
 //test update
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class KeyValueListAppenderTest {
     
     @Test

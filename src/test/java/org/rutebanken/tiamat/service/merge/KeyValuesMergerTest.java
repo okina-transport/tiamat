@@ -18,14 +18,12 @@ package org.rutebanken.tiamat.service.merge;
 import org.junit.jupiter.api.Test;
 import org.rutebanken.tiamat.model.Value;
 import org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.util.HashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class KeyValuesMergerTest {
 
     @Test

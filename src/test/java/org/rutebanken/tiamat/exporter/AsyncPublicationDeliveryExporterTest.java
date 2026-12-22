@@ -38,7 +38,6 @@ import org.rutebanken.tiamat.rest.netex.publicationdelivery.PublicationDeliveryU
 import org.rutebanken.tiamat.versioning.save.TopographicPlaceVersionedSaverService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.annotation.Propagation;
 import org.xml.sax.SAXException;
 
@@ -68,7 +67,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static jakarta.xml.bind.JAXBContext.newInstance;
 import static org.awaitility.Awaitility.await;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class AsyncPublicationDeliveryExporterTest extends TiamatIntegrationTest {
 
     private static final String USERNAME = "toto";

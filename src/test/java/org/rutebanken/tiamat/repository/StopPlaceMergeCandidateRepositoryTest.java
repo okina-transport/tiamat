@@ -12,8 +12,6 @@ import org.rutebanken.tiamat.model.VehicleModeEnumeration;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -24,8 +22,6 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Transactional
-@TestPropertySource(locations = "classpath:application.properties")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class StopPlaceMergeCandidateRepositoryTest extends TiamatIntegrationTest {
 
     private static final Pageable PAGE = PageRequest.of(0, 100);

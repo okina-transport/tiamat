@@ -25,7 +25,6 @@ import org.rutebanken.tiamat.model.*;
 import org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper;
 import org.rutebanken.tiamat.versioning.save.ParkingVersionedSaverService;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalTime;
@@ -42,7 +41,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  * See also {@link MergingStopPlaceImporterTest}
  */
 @Transactional
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class MergingParkingImporterTest extends TiamatIntegrationTest {
 
     @Autowired

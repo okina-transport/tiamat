@@ -24,7 +24,6 @@ import org.rutebanken.tiamat.model.Quay;
 import org.rutebanken.tiamat.model.SiteFrame;
 import org.rutebanken.tiamat.model.StopPlace;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.concurrent.ExecutionException;
@@ -36,7 +35,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  * See also {@link MergingStopPlaceImporterTest}
  */
 @Transactional
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class MergingStopPlaceImporterTest extends TiamatIntegrationTest {
 
     @Autowired

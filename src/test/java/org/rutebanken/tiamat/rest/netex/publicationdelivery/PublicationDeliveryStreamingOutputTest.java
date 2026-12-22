@@ -17,7 +17,6 @@ package org.rutebanken.tiamat.rest.netex.publicationdelivery;
 
 import org.junit.jupiter.api.Test;
 import org.rutebanken.netex.model.*;
-import org.springframework.test.annotation.DirtiesContext;
 import org.xml.sax.SAXParseException;
 
 import jakarta.ws.rs.core.StreamingOutput;
@@ -26,7 +25,6 @@ import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class PublicationDeliveryStreamingOutputTest {
 
     /**

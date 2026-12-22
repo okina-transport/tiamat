@@ -19,13 +19,11 @@ package org.rutebanken.tiamat.changelog;
 import org.junit.jupiter.api.Test;
 import org.rutebanken.tiamat.model.StopPlace;
 import org.rutebanken.tiamat.model.ValidBetween;
-import org.springframework.test.annotation.DirtiesContext;
 
 import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class EntityChangedEventJMSPublisherTest {
 
     private EntityChangedEventJMSPublisher jmsPublisher = new EntityChangedEventJMSPublisher();

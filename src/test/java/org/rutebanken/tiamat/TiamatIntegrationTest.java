@@ -16,6 +16,7 @@
 package org.rutebanken.tiamat;
 
 import org.rutebanken.tiamat.service.parking.ParkingInseeCodeResolver;
+import com.google.common.cache.Cache;
 import com.hazelcast.core.HazelcastInstance;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -30,6 +31,16 @@ import org.rutebanken.helper.organisation.ReflectionAuthorizationService;
 import org.rutebanken.helper.organisation.RoleAssignmentExtractor;
 import org.rutebanken.tiamat.domain.ChouetteInfo;
 import org.rutebanken.tiamat.domain.Provider;
+import org.rutebanken.tiamat.general.PointOfInterestCSVHelper;
+import org.rutebanken.tiamat.importer.finder.NearbyParkingFinder;
+import org.rutebanken.tiamat.importer.finder.NearbyPointOfInterestFinder;
+import org.rutebanken.tiamat.importer.finder.NearbyQuayFinder;
+import org.rutebanken.tiamat.importer.finder.NearbyStopPlaceFinder;
+import org.rutebanken.tiamat.importer.finder.ParkingFromOriginalIdFinder;
+import org.rutebanken.tiamat.importer.finder.PointOfInterestFromOriginalIdFinder;
+import org.rutebanken.tiamat.importer.finder.SimpleNearbyStopPlaceFinder;
+import org.rutebanken.tiamat.importer.finder.StopPlaceByQuayOriginalIdFinder;
+import org.rutebanken.tiamat.importer.finder.StopPlaceFromOriginalIdFinder;
 import org.rutebanken.tiamat.model.StopPlace;
 import org.rutebanken.tiamat.netex.id.GeneratedIdState;
 import org.rutebanken.tiamat.repository.AccessibilityAssessmentRepository;
@@ -50,6 +61,7 @@ import org.rutebanken.tiamat.service.TariffZonesLookupService;
 import org.rutebanken.tiamat.service.TopographicPlaceLookupService;
 import org.rutebanken.tiamat.service.stopplace.StopPlaceQuayDeleterToChouette;
 import org.rutebanken.tiamat.versioning.VersionCreator;
+import org.rutebanken.tiamat.versioning.save.AccessibilityVersionedSaverService;
 import org.rutebanken.tiamat.versioning.save.GroupOfStopPlacesSaverService;
 import org.rutebanken.tiamat.versioning.save.ParkingVersionedSaverService;
 import org.rutebanken.tiamat.versioning.save.StopPlaceVersionedSaverService;
@@ -58,12 +70,15 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.EnableAspectJAutoProxy;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.util.ReflectionUtils;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -82,6 +97,14 @@ import static org.rutebanken.tiamat.netex.id.GaplessIdGeneratorService.INITIAL_L
 public abstract class TiamatIntegrationTest {
 
     private static final Logger logger = LoggerFactory.getLogger(TiamatIntegrationTest.class);
+
+    /**
+     * Beans keeping netex ids in a cache: the ids are generated again from 1 for each test
+     */
+    private static final List<Class<?>> BEANS_WITH_CACHE = List.of(
+            NearbyParkingFinder.class, NearbyPointOfInterestFinder.class, NearbyQuayFinder.class, NearbyStopPlaceFinder.class,
+            SimpleNearbyStopPlaceFinder.class, ParkingFromOriginalIdFinder.class, PointOfInterestFromOriginalIdFinder.class,
+            StopPlaceFromOriginalIdFinder.class, StopPlaceByQuayOriginalIdFinder.class, AccessibilityVersionedSaverService.class);
 
     @DynamicPropertySource
     static void datasourceProperties(DynamicPropertyRegistry registry) {
@@ -150,6 +173,12 @@ public abstract class TiamatIntegrationTest {
 
     @Autowired
     private TariffZonesLookupService tariffZonesLookupService;
+
+    @Autowired
+    private PointOfInterestCSVHelper pointOfInterestCSVHelper;
+
+    @Autowired
+    private ApplicationContext applicationContext;
 
     @Autowired
     private TagRepository tagRepository;
@@ -244,7 +273,8 @@ public abstract class TiamatIntegrationTest {
 
     /**
      * Empty every table (except the schema history and the providers seeded by migrations), the second level
-     * cache and the id generation state, so that no test depends on what an earlier test left behind.
+     * cache, the caches of the beans and the id generation state, so that no test depends on what an earlier test
+     * left behind: the Spring context is shared by the test classes.
      */
     private void clearDatabase() {
         EntityManager entityManager = entityManagerFactory.createEntityManager();
@@ -258,12 +288,22 @@ public abstract class TiamatIntegrationTest {
         entityManagerFactory.getCache().unwrap(org.hibernate.Cache.class).evictAllRegions();
         topographicPlaceLookupService.reset();
         tariffZonesLookupService.reset();
+        pointOfInterestCSVHelper.clearClassificationCache();
+        BEANS_WITH_CACHE.forEach(this::invalidateCaches);
 
         generatedIdState.getRegisteredEntityNames().forEach(entityName -> {
             hazelcastInstance.getQueue(entityName).clear();
             generatedIdState.setLastIdForEntity(entityName, INITIAL_LAST_ID);
             generatedIdState.getClaimedIdListForEntity(entityName).clear();
         });
+    }
+
+    private void invalidateCaches(Class<?> beanType) {
+        Object bean = AopTestUtils.getUltimateTargetObject(applicationContext.getBean(beanType));
+        ReflectionUtils.doWithFields(beanType, field -> {
+            field.setAccessible(true);
+            ((Cache<?, ?>) field.get(bean)).invalidateAll();
+        }, field -> Cache.class.isAssignableFrom(field.getType()));
     }
 
     @SuppressWarnings("unchecked")

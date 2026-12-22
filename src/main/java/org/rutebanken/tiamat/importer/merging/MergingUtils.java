@@ -1,5 +1,6 @@
 package org.rutebanken.tiamat.importer.merging;
 
+import jakarta.persistence.Transient;
 import org.apache.commons.collections4.CollectionUtils;
 import org.rutebanken.tiamat.importer.KeyValueListAppender;
 import org.rutebanken.tiamat.model.*;
@@ -9,7 +10,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.ReflectionUtils;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -111,6 +114,33 @@ public class MergingUtils {
                                 .sorted()
                                 .collect(Collectors.joining("|")))
                 .collect(Collectors.toSet());
+    }
+
+    /**
+     * Compares the stored values of the equipments, without their ids and versions: they are generated again at each import.
+     */
+    public static boolean haveSameInstalledEquipments(PlaceEquipment first, PlaceEquipment second) {
+        return installedEquipmentsSignature(first).equals(installedEquipmentsSignature(second));
+    }
+
+    private static List<String> installedEquipmentsSignature(PlaceEquipment placeEquipment) {
+        return placeEquipment.getInstalledEquipment().stream().map(MergingUtils::equipmentSignature).sorted().toList();
+    }
+
+    private static String equipmentSignature(InstalledEquipment_VersionStructure equipment) {
+        StringJoiner signature = new StringJoiner(";", equipment.getClass().getSimpleName() + ";", "");
+        ReflectionUtils.doWithFields(equipment.getClass(), field -> {
+            field.setAccessible(true);
+            Object value = field.get(equipment);
+            if (value instanceof BigDecimal decimal) {
+                // the scale of a decimal changes once stored
+                value = decimal.stripTrailingZeros().toPlainString();
+            } else if (value instanceof PrivateCodeStructure privateCode) {
+                value = privateCode.getValue() + "/" + privateCode.getType();
+            }
+            signature.add(field.getName() + "=" + value);
+        }, field -> Equipment_VersionStructure.class.isAssignableFrom(field.getDeclaringClass()) && !field.isAnnotationPresent(Transient.class));
+        return signature.toString();
     }
 
     private static String timeBandsSignature(Set<TimeBand> timeBands) {

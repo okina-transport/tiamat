@@ -20,15 +20,13 @@ import org.rutebanken.tiamat.model.Value;
 import org.rutebanken.tiamat.model.VehicleModeEnumeration;
 import org.rutebanken.tiamat.netex.mapping.mapper.NetexIdMapper;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.TestPropertySource;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 
-@TestPropertySource(locations = "classpath:application-ISOLATEDMODE.properties")
-public class MissingInseeCodeServiceTest extends TiamatIntegrationTest {
+class MissingInseeCodeServiceTest extends TiamatIntegrationTest {
 
     double longitude = 1.885889;
     double latitude = 48.695513;
@@ -42,7 +40,7 @@ public class MissingInseeCodeServiceTest extends TiamatIntegrationTest {
     private MissingInseeCodeService missingInseeCodeService;
 
     @Test
-    public void getMissingInseeCodeQuays() {
+    void getMissingInseeCodeQuays() {
         AccessibilityAssessment assessment = setupAccessibility(LimitationStatusEnumeration.FALSE);
         PrivateCodeStructure privateCodeStructure = setupPrivateCode("TEST_VALUE_PRIVATE_CODE", "TEST_TYPE_PRIVATE_CODE");
         TariffZoneRef tariffZoneRef = setupTariffZone("TEST");
@@ -51,9 +49,9 @@ public class MissingInseeCodeServiceTest extends TiamatIntegrationTest {
         missingInseeCodeService.getMissingInseeCode();
 
         //StopPlace checks
-        List<StopPlace> stopPlaces =  stopPlaceRepository.findAll();
-        StopPlace oldStopPlaceSaved = stopPlaceRepository.findByNetexIdByVersionAndInitialize(stopPlaces.get(0).getNetexId(), 1L);
-        StopPlace newStopPlaceSaved = stopPlaceRepository.findFirstByNetexIdOrderByVersionDescAndInitialize(stopPlaces.get(0).getNetexId());
+        List<StopPlace> stopPlaces = stopPlaceRepository.findAll();
+        StopPlace oldStopPlaceSaved = stopPlaceRepository.findByNetexIdByVersionAndInitialize(stopPlaces.getFirst().getNetexId(), 1L);
+        StopPlace newStopPlaceSaved = stopPlaceRepository.findFirstByNetexIdOrderByVersionDescAndInitialize(stopPlaces.getFirst().getNetexId());
         Assertions.assertEquals(1, newStopPlaceSaved.getQuays().size());
         assertNotNull(newStopPlaceSaved.getQuays().stream().findFirst().get().getInseeCode());
         assertNotNull(oldStopPlaceSaved.getValidBetween().getToDate());

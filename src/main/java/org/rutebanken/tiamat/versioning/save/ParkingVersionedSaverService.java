@@ -20,17 +20,22 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.rutebanken.helper.organisation.ReflectionAuthorizationService;
 import org.rutebanken.tiamat.auth.UsernameFetcher;
-import org.rutebanken.tiamat.model.*;
+import org.rutebanken.tiamat.model.DataManagedObjectStructure;
+import org.rutebanken.tiamat.model.EquipmentPlace;
+import org.rutebanken.tiamat.model.Parking;
+import org.rutebanken.tiamat.model.ParkingArea;
+import org.rutebanken.tiamat.model.ParkingCapacity;
+import org.rutebanken.tiamat.model.ParkingProperties;
+import org.rutebanken.tiamat.model.StopPlace;
 import org.rutebanken.tiamat.netex.id.GaplessIdGeneratorService;
 import org.rutebanken.tiamat.netex.id.NetexIdHelper;
 import org.rutebanken.tiamat.repository.ParkingRepository;
 import org.rutebanken.tiamat.repository.reference.ReferenceResolver;
 import org.rutebanken.tiamat.service.metrics.MetricsService;
-import org.rutebanken.tiamat.versioning.AccessibilityAssessmentVersionResolver;
+import org.rutebanken.tiamat.versioning.SiteElementVersionResolver;
 import org.rutebanken.tiamat.versioning.VersionIncrementor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,33 +53,34 @@ public class ParkingVersionedSaverService {
 
     private static final Logger logger = LoggerFactory.getLogger(ParkingVersionedSaverService.class);
 
-    @Autowired
-    private ParkingRepository parkingRepository;
+    private final ParkingRepository parkingRepository;
 
-    @Autowired
-    private UsernameFetcher usernameFetcher;
+    private final UsernameFetcher usernameFetcher;
 
-    @Autowired
-    private ReferenceResolver referenceResolver;
+    private final ReferenceResolver referenceResolver;
 
-    @Autowired
-    private VersionIncrementor versionIncrementor;
+    private final VersionIncrementor versionIncrementor;
 
-    @Autowired
-    private AccessibilityAssessmentVersionResolver accessibilityAssessmentVersionResolver;
+    private final SiteElementVersionResolver siteElementVersionResolver;
 
-    @Autowired
-    private MetricsService metricsService;
+    private final MetricsService metricsService;
 
-    @Autowired
-    private ReflectionAuthorizationService reflectionAuthorizationService;
+    private final ReflectionAuthorizationService reflectionAuthorizationService;
 
-    @Autowired
-    private GaplessIdGeneratorService gaplessIdGeneratorService;
+    private final GaplessIdGeneratorService gaplessIdGeneratorService;
+
+    public ParkingVersionedSaverService(ParkingRepository parkingRepository, UsernameFetcher usernameFetcher, ReferenceResolver referenceResolver, VersionIncrementor versionIncrementor, SiteElementVersionResolver siteElementVersionResolver, MetricsService metricsService, ReflectionAuthorizationService reflectionAuthorizationService, GaplessIdGeneratorService gaplessIdGeneratorService) {
+        this.parkingRepository = parkingRepository;
+        this.usernameFetcher = usernameFetcher;
+        this.referenceResolver = referenceResolver;
+        this.versionIncrementor = versionIncrementor;
+        this.siteElementVersionResolver = siteElementVersionResolver;
+        this.metricsService = metricsService;
+        this.reflectionAuthorizationService = reflectionAuthorizationService;
+        this.gaplessIdGeneratorService = gaplessIdGeneratorService;
+    }
 
     public Parking saveNewVersion(Parking newVersion) {
-
-//        Preconditions.checkArgument(newVersion.getParentSiteRef() != null, "Parent site ref cannot be null for parking");
 
         Parking existing = parkingRepository.findFirstByNetexIdOrderByVersionDesc(newVersion.getNetexId());
 
@@ -107,7 +113,12 @@ public class ParkingVersionedSaverService {
             newVersion.setValidBetween(existing.getValidBetween());
         }
         versionIncrementor.initiateOrIncrement(newVersion);
-        accessibilityAssessmentVersionResolver.resolveVersions(newVersion);
+        if (newVersion.getPlaceEquipments() != null) {
+            versionIncrementor.initiateOrIncrementPlaceEquipment(newVersion.getPlaceEquipments());
+        }
+        siteElementVersionResolver.resolveVersions(newVersion);
+        newVersion.getVehicleEntrances().forEach(siteElementVersionResolver::resolveVersions);
+        newVersion.getPassengerEntrances().forEach(siteElementVersionResolver::resolveVersions);
         Map<String, ParkingProperties> incrementedParkingPropertiesByNetexId = new HashMap<>();
 
         if (CollectionUtils.isNotEmpty(newVersion.getParkingProperties())) {
@@ -119,7 +130,8 @@ public class ParkingVersionedSaverService {
         if (CollectionUtils.isNotEmpty(newVersion.getParkingAreas())) {
             for (ParkingArea pa : newVersion.getParkingAreas()) {
                 versionIncrementor.initiateOrIncrement(pa);
-                accessibilityAssessmentVersionResolver.resolveVersions(pa);
+                siteElementVersionResolver.resolveVersions(pa);
+                pa.getBays().forEach(siteElementVersionResolver::resolveVersions);
                 pa.setParkingProperties(incrementSharedParkingProperties(pa.getParkingProperties(), incrementedParkingPropertiesByNetexId));
             }
         }
@@ -128,10 +140,6 @@ public class ParkingVersionedSaverService {
             for (EquipmentPlace ep : newVersion.getEquipmentPlaces()) {
                 versionIncrementor.initiateOrIncrement(ep);
             }
-        }
-
-        if (newVersion.getPlaceEquipments() != null) {
-            versionIncrementor.initiateOrIncrementPlaceEquipment(newVersion.getPlaceEquipments());
         }
 
         newVersion.setChangedBy(usernameFetcher.getUserNameForAuthenticatedUser());

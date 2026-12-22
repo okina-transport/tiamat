@@ -87,7 +87,7 @@ public class MergingPointOfInterestImporter {
         return netexMapper.mapToNetexModel(importPOIWithoutNetexMapping(pointOfInterest));
     }
 
-    public PointOfInterest importPOIWithoutNetexMapping(PointOfInterest newPointOfInerest) throws InterruptedException, ExecutionException {
+    public PointOfInterest importPOIWithoutNetexMapping(PointOfInterest newPointOfInerest) throws ExecutionException {
         final PointOfInterest foundPointOfInterest = findNearbyOrExistingPointOfInterest(newPointOfInerest);
 
         final PointOfInterest pointOfInterest;
@@ -110,7 +110,7 @@ public class MergingPointOfInterestImporter {
     }
 
 
-    public PointOfInterest handleCompletelyNewPointOfInterest(PointOfInterest incomingPointOfInterest) throws ExecutionException {
+    public PointOfInterest handleCompletelyNewPointOfInterest(PointOfInterest incomingPointOfInterest) {
         logger.debug("New point of interest : {}. Setting version to \"1\"", incomingPointOfInterest.getName());
         incomingPointOfInterest = pointOfInterestVersionedSaverService.saveNewVersion(incomingPointOfInterest);
         return updateCache(incomingPointOfInterest);
@@ -145,8 +145,10 @@ public class MergingPointOfInterestImporter {
             classificationsChanged = true;
         }
 
+        boolean equipmentsChanged = updatePlaceEquipments(copyPointOfInterest, incomingPointOfInterest);
+
         if (keyValuesChanged || nameChanged || centroidChanged || allAreasWheelchairAccessibleChanged || operatorChanged ||
-                accessibilityAssessmentChanged || classificationsChanged) {
+                accessibilityAssessmentChanged || classificationsChanged || equipmentsChanged) {
             logger.info("Updated existing point of interest {}. ", copyPointOfInterest);
             copyPointOfInterest = pointOfInterestVersionedSaverService.saveNewVersion(copyPointOfInterest);
             return updateCache(copyPointOfInterest);
@@ -155,6 +157,24 @@ public class MergingPointOfInterestImporter {
         logger.debug("No changes. Returning existing point of interest {}", existingPointOfInterest);
         return existingPointOfInterest;
 
+    }
+
+    private boolean updatePlaceEquipments(PointOfInterest copyPointOfInterest, PointOfInterest incomingPointOfInterest) {
+        PlaceEquipment incoming = incomingPointOfInterest.getPlaceEquipments();
+        PlaceEquipment existing = copyPointOfInterest.getPlaceEquipments();
+        if (incoming == null
+                || (existing == null && incoming.getInstalledEquipment().isEmpty())
+                || (existing != null && MergingUtils.haveSameInstalledEquipments(existing, incoming))) {
+            return false;
+        }
+        if (existing == null) {
+            copyPointOfInterest.setPlaceEquipments(incoming);
+        } else {
+            existing.getInstalledEquipment().clear();
+            existing.getInstalledEquipment().addAll(incoming.getInstalledEquipment());
+        }
+        logger.info("Updated equipments for point of interest {}", copyPointOfInterest.getNetexId());
+        return true;
     }
 
     private PointOfInterest updateCache(PointOfInterest pointOfInterest) {
@@ -174,7 +194,7 @@ public class MergingPointOfInterestImporter {
         if (newPointOfInterest.getName() != null) {
             final PointOfInterest nearbyPointOfInterest = nearbyPointOfInterestFinder.find(newPointOfInterest);
             if (nearbyPointOfInterest != null) {
-                logger.debug("Found nearby point of interest with name: {}, id: {}", nearbyPointOfInterest.getName(), nearbyPointOfInterest.getNetexId());
+                logger.debug("Found nearby point of interest with name: {}, id: {}", nearbyPointOfInterest.getName(), nearbyPointOfInterest.getNetexId());
                 return nearbyPointOfInterest;
             }
         }

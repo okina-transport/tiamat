@@ -67,6 +67,8 @@ public interface ParkingRepositoryCustom extends DataManagedObjectStructureRepos
 
     Integer findByIdLocForOtherParking(String idLoc, String netexId);
 
+    boolean isAreaOfOtherParking(String areaNetexId, String parkingNetexId);
+
     List<Parking> getAllParkingsWithoutInsee();
 
     Set<String> findNetexIdsByPlaceEquipmentId(String placeEquipmentNetexId);

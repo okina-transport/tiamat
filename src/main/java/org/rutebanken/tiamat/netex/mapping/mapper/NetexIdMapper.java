@@ -22,11 +22,11 @@ import org.rutebanken.netex.model.StopPlace;
 import org.rutebanken.tiamat.model.DataManagedObjectStructure;
 import org.rutebanken.tiamat.model.EntityInVersionStructure;
 import org.rutebanken.tiamat.model.EntityStructure;
+import org.rutebanken.tiamat.model.ParkingArea;
 import org.rutebanken.tiamat.netex.id.NetexIdHelper;
 import org.rutebanken.tiamat.netex.id.ValidPrefixList;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
@@ -61,10 +61,8 @@ public class NetexIdMapper {
 
     private static final List<String> IGNORE_KEYS = Arrays.asList(CHANGED_BY, VERSION_COMMENT, IS_PARENT_STOP_PLACE);
 
-    @Autowired
     private final ValidPrefixList validPrefixList;
 
-    @Autowired
     private final NetexIdHelper netexIdHelper;
 
     public NetexIdMapper(ValidPrefixList validPrefixList, NetexIdHelper netexIdHelper) {
@@ -87,15 +85,16 @@ public class NetexIdMapper {
             tiamatEntity.setNetexId(null);
         } else if (validPrefixList.isValidPrefixForType(netexIdHelper.extractIdPrefix(netexEntity.getId()), tiamatEntity.getClass())) {
             logger.debug("Detected ID with valid prefix: {}. ", netexEntity.getId());
-            tiamatEntity.setNetexId(netexEntity.getId().trim());
+            String netexId = netexEntity.getId().trim();
+            // The export adds ":LOC" to the ids of the parking areas: without removing it, the number is not claimed and is generated again
+            tiamatEntity.setNetexId(tiamatEntity instanceof ParkingArea ? StringUtils.removeEnd(netexId, ":LOC") : netexId);
         } else {
             logger.debug("Received ID {}. Will map it as key value ", netexEntity.getId());
-            if (tiamatEntity instanceof DataManagedObjectStructure) {
-                moveOriginalIdToKeyValueList((DataManagedObjectStructure) tiamatEntity, netexEntity.getId());
+            if (tiamatEntity instanceof DataManagedObjectStructure dataManagedObjectStructure) {
+                moveOriginalIdToKeyValueList(dataManagedObjectStructure, netexEntity.getId());
                 tiamatEntity.setNetexId(null);
             }
-            if (netexEntity instanceof org.rutebanken.netex.model.Quay) {
-                org.rutebanken.netex.model.Quay netexQuay = (org.rutebanken.netex.model.Quay) netexEntity;
+            if (netexEntity instanceof org.rutebanken.netex.model.Quay netexQuay) {
                 if (netexQuay.getName() != null && StringUtils.isNotEmpty(netexQuay.getName().getValue())) {
                     moveOriginalNameToKeyValueList((DataManagedObjectStructure) tiamatEntity, netexQuay.getName().getValue());
                 }
@@ -103,10 +102,11 @@ public class NetexIdMapper {
                     moveOriginalStopCodeToKeyValueList((DataManagedObjectStructure) tiamatEntity, netexQuay.getPublicCode());
                 }
             }
-            if (netexEntity instanceof StopPlace) {
-                StopPlace netexStopPlace = (StopPlace) netexEntity;
-                if (netexStopPlace.getName() != null && StringUtils.isNotEmpty(netexStopPlace.getName().getValue()))
-                moveOriginalNameToKeyValueList((DataManagedObjectStructure) tiamatEntity, netexStopPlace.getName().getValue());
+            if (netexEntity instanceof StopPlace netexStopPlace) {
+                if (netexStopPlace.getName() != null && StringUtils.isNotEmpty(netexStopPlace.getName().getValue())) {
+                    moveOriginalNameToKeyValueList((DataManagedObjectStructure) tiamatEntity, netexStopPlace.getName().getValue());
+                }
+
             }
         }
         if (netexEntity instanceof org.rutebanken.netex.model.DataManagedObjectStructure && tiamatEntity instanceof DataManagedObjectStructure) {
@@ -124,30 +124,29 @@ public class NetexIdMapper {
      * @param tiamatEntity tiamat entity to add key values to.
      */
     public void copyKeyValuesToTiamatModel(org.rutebanken.netex.model.DataManagedObjectStructure netexEntity, DataManagedObjectStructure tiamatEntity) {
-        if (netexEntity.getKeyList() != null) {
-            if (netexEntity.getKeyList().getKeyValue() != null) {
+        if (netexEntity.getKeyList() != null && netexEntity.getKeyList().getKeyValue() != null) {
 
-                for (KeyValueStructure keyValueStructure : netexEntity.getKeyList().getKeyValue()) {
-                    String value = keyValueStructure.getValue();
-                    String key = keyValueStructure.getKey();
+            for (KeyValueStructure keyValueStructure : netexEntity.getKeyList().getKeyValue()) {
+                String value = keyValueStructure.getValue();
+                String key = keyValueStructure.getKey();
 
-                    if (IGNORE_KEYS.contains(key)) {
-                        // Mapped elsewhere
-                        continue;
+                if (IGNORE_KEYS.contains(key)) {
+                    // Mapped elsewhere
+                    continue;
+                }
+
+                boolean ignoreEmptyPostfix = (key.equals(ORIGINAL_ID_KEY) || key.equals(MERGED_ID_KEY) || key.equals(ORIGINAL_NAME_KEY) || key.equals(ORIGINAL_STOPCODE_KEY) || key.equals(AUTOMATICALY_CREATED_MISSING_QUAY) || key.equals(IMPORTED_VERSION));
+
+                if (value.contains(",")) {
+                    String[] originalIds = value.split(",");
+                    for (String originalId : originalIds) {
+                        addKeyValueAvoidEmpty(tiamatEntity, key, originalId, ignoreEmptyPostfix);
                     }
-
-                    boolean ignoreEmptyPostfix = (key.equals(ORIGINAL_ID_KEY) | key.equals(MERGED_ID_KEY) | key.equals(ORIGINAL_NAME_KEY) || key.equals(ORIGINAL_STOPCODE_KEY) || key.equals(AUTOMATICALY_CREATED_MISSING_QUAY) || key.equals(IMPORTED_VERSION));
-
-                    if (value.contains(",")) {
-                        String[] originalIds = value.split(",");
-                        for (String originalId : originalIds) {
-                            addKeyValueAvoidEmpty(tiamatEntity, key, originalId, ignoreEmptyPostfix);
-                        }
-                    } else {
-                        addKeyValueAvoidEmpty(tiamatEntity, key, value, ignoreEmptyPostfix);
-                    }
+                } else {
+                    addKeyValueAvoidEmpty(tiamatEntity, key, value, ignoreEmptyPostfix);
                 }
             }
+
         }
     }
 
@@ -156,11 +155,9 @@ public class NetexIdMapper {
         String keytoAdd = key.trim();
         String valueToAdd = value.trim();
 
-        if (ignoreEmptyPostfix) {
-            if (Strings.isNullOrEmpty(netexIdHelper.extractIdPostfix(valueToAdd))) {
-                logger.debug("Ignoring empty postfix for key value: key {} and value '{}'", keytoAdd, valueToAdd);
-                return;
-            }
+        if (ignoreEmptyPostfix && StringUtils.isBlank(netexIdHelper.extractIdPostfix(valueToAdd))) {
+            logger.debug("Ignoring empty postfix for key value: key {} and value '{}'", keytoAdd, valueToAdd);
+            return;
         }
 
 
@@ -195,14 +192,10 @@ public class NetexIdMapper {
      * Writes netex name to keyval in internal Tiamat model
      *
      * @param dataManagedObjectStructure to set the keyval on (tiamat model)
-     * @param stopCode                       The name to add to values, using the key #{ORIGINAL_STOPCODE_KEY}
+     * @param stopCode                   The name to add to values, using the key #{ORIGINAL_STOPCODE_KEY}
      */
     public void moveOriginalStopCodeToKeyValueList(DataManagedObjectStructure dataManagedObjectStructure, String stopCode) {
         addKeyValueAvoidEmpty(dataManagedObjectStructure, ORIGINAL_STOPCODE_KEY, stopCode, true);
-    }
-
-    public void moveAutomaticalyCreatedToKeyValueList(DataManagedObjectStructure dataManagedObjectStructure, String stopCode) {
-        addKeyValueAvoidEmpty(dataManagedObjectStructure, AUTOMATICALY_CREATED_MISSING_QUAY, stopCode, true);
     }
 
 

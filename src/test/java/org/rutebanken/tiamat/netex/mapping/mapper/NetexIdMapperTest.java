@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.rutebanken.netex.model.KeyListStructure;
 import org.rutebanken.netex.model.KeyValueStructure;
 import org.rutebanken.tiamat.model.AccessibilityAssessment;
+import org.rutebanken.tiamat.model.ParkingArea;
 import org.rutebanken.tiamat.model.Quay;
 import org.rutebanken.tiamat.model.SiteFrame;
 import org.rutebanken.tiamat.model.StopPlace;
@@ -57,6 +58,25 @@ public class NetexIdMapperTest {
 
         assertThat(netexAccessibilityAssesment.getId()).isNotEmpty();
         assertThat(netexAccessibilityAssesment.getId()).isEqualToIgnoringCase("NSR:AccessibilityAssesment:123124");
+    }
+
+    @Test
+    public void removeLocSuffixAddedByExportFromParkingAreaId() {
+        ParkingArea parkingArea = new ParkingArea();
+
+        netexIdMapper.toTiamatModel(new org.rutebanken.netex.model.ParkingArea().withId("NSR:ParkingArea:319:LOC"), parkingArea);
+
+        assertThat(parkingArea.getNetexId()).isEqualTo("NSR:ParkingArea:319");
+    }
+
+    @Test
+    public void keepLocSuffixOfProducerParkingAreaId() {
+        ParkingArea parkingArea = new ParkingArea();
+
+        netexIdMapper.toTiamatModel(new org.rutebanken.netex.model.ParkingArea().withId("PROV1:ParkingArea:319:LOC"), parkingArea);
+
+        assertThat(parkingArea.getNetexId()).isNull();
+        assertThat(parkingArea.getOriginalIds()).containsExactly("PROV1:ParkingArea:319:LOC");
     }
 
     @Test

@@ -18,13 +18,27 @@ package org.rutebanken.tiamat.importer.merging;
 import org.apache.commons.collections4.CollectionUtils;
 import org.rutebanken.tiamat.importer.finder.NearbyParkingFinder;
 import org.rutebanken.tiamat.importer.finder.ParkingFromOriginalIdFinder;
-import org.rutebanken.tiamat.model.*;
+import org.rutebanken.tiamat.model.DataManagedObjectStructure;
+import org.rutebanken.tiamat.model.InstalledEquipment_VersionStructure;
+import org.rutebanken.tiamat.model.Parking;
+import org.rutebanken.tiamat.model.ParkingArea;
+import org.rutebanken.tiamat.model.ParkingEntrance;
+import org.rutebanken.tiamat.model.ParkingProperties;
+import org.rutebanken.tiamat.model.PlaceEquipment;
+import org.rutebanken.tiamat.model.PostalAddress;
+import org.rutebanken.tiamat.model.TransportType;
+import org.rutebanken.tiamat.model.TypeOfPaymentMethod;
+import org.rutebanken.tiamat.model.Value;
 import org.rutebanken.tiamat.netex.mapping.NetexMapper;
-import org.rutebanken.tiamat.repository.AccessibilityAssessmentRepository;
 import org.rutebanken.tiamat.repository.ParkingRepository;
 import org.rutebanken.tiamat.repository.reference.ReferenceResolver;
 import org.rutebanken.tiamat.versioning.VersionCreator;
-import org.rutebanken.tiamat.versioning.save.*;
+import org.rutebanken.tiamat.versioning.save.ParkingAreasVersionedSaverService;
+import org.rutebanken.tiamat.versioning.save.ParkingEntranceVersionedSaverService;
+import org.rutebanken.tiamat.versioning.save.ParkingInstalledEquipmentsVersionedSaverService;
+import org.rutebanken.tiamat.versioning.save.ParkingPlaceEquipmentsVersionedSaverService;
+import org.rutebanken.tiamat.versioning.save.ParkingPropertiesVersionedSaverService;
+import org.rutebanken.tiamat.versioning.save.ParkingVersionedSaverService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,7 +47,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Component
@@ -52,7 +71,6 @@ public class MergingParkingImporter {
     private final ParkingPropertiesVersionedSaverService parkingPropertiesVersionedSaverService;
 
     private final ParkingAreasVersionedSaverService parkingAreasVersionedSaverService;
-
 
     private final ParkingPlaceEquipmentsVersionedSaverService parkingPlaceEquipmentsVersionedSaverService;
 
@@ -77,12 +95,11 @@ public class MergingParkingImporter {
                                   NetexMapper netexMapper,
                                   ParkingVersionedSaverService parkingVersionedSaverService,
                                   ParkingPropertiesVersionedSaverService parkingPropertiesVersionedSaverService,
-                                  AccessibilityVersionedSaverService accessibilityVersionedSaverService,
                                   ParkingAreasVersionedSaverService parkingAreasVersionedSaverService,
                                   ParkingPlaceEquipmentsVersionedSaverService parkingPlaceEquipmentsVersionedSaverService,
                                   ParkingInstalledEquipmentsVersionedSaverService parkingInstalledEquipmentsVersionedSaverService, ParkingEntranceVersionedSaverService parkingEntranceVersionedSaverService,
                                   VersionCreator versionCreator,
-                                  MergingUtils mergingUtils, AccessibilityAssessmentRepository accessibilityAssessmentRepository, ParkingRepository parkingRepository) {
+                                  MergingUtils mergingUtils, ParkingRepository parkingRepository) {
         this.parkingFromOriginalIdFinder = parkingFromOriginalIdFinder;
         this.nearbyParkingFinder = nearbyParkingFinder;
         this.referenceResolver = referenceResolver;
@@ -133,6 +150,8 @@ public class MergingParkingImporter {
             }
         }
 
+        replaceIdsOfAreasOfOtherParkings(newParking, foundParking);
+
         final Parking parking;
 
         if (foundParking != null) {
@@ -144,6 +163,27 @@ public class MergingParkingImporter {
         resolveAndFixParentSiteRef(parking);
 
         return parking;
+    }
+
+    /**
+     * An area can have the id of an area of another parking (ex: file exported before the areas sharing an id were renumbered).
+     * It gets its own id, and keeps the received one as original id: the entrances refer to it.
+     */
+    private void replaceIdsOfAreasOfOtherParkings(Parking incomingParking, Parking existingParking) {
+        String parkingNetexId = existingParking != null ? existingParking.getNetexId() : incomingParking.getNetexId();
+        for (ParkingArea area : CollectionUtils.emptyIfNull(incomingParking.getParkingAreas())) {
+            String receivedId = area.getNetexId();
+            if (receivedId == null || !parkingRepository.isAreaOfOtherParking(receivedId, parkingNetexId)) {
+                continue;
+            }
+            String ownId = existingParking == null ? null : CollectionUtils.emptyIfNull(existingParking.getParkingAreas()).stream()
+                    .filter(existingArea -> existingArea.getOriginalIds().contains(receivedId))
+                    .map(ParkingArea::getNetexId)
+                    .findFirst().orElse(null);
+            logger.warn("Parking area {} belongs to another parking than {}, using {}", receivedId, parkingNetexId, ownId != null ? ownId : "a new id");
+            area.getOriginalIds().add(receivedId);
+            area.setNetexId(ownId);
+        }
     }
 
     private String extractIdLocal(Parking parking) {
@@ -171,7 +211,6 @@ public class MergingParkingImporter {
     public Parking handleCompletelyNewParking(Parking incomingParking) {
         // Ignore incoming version. Always set version to 1 for new parkings.
         logger.debug("New parking: {}. Setting version to \"1\"", incomingParking.getName());
-        // versionCreator.createCopy(incomingParking, Parking.class);
 
         incomingParking = parkingVersionedSaverService.saveNewVersion(incomingParking);
         return updateCache(incomingParking);
@@ -508,7 +547,7 @@ public class MergingParkingImporter {
         if (newParking.getName() != null) {
             final Parking nearbyParking = nearbyParkingFinder.find(newParking);
             if (nearbyParking != null) {
-                logger.debug("Found nearby parking with name: {}, id: {}", nearbyParking.getName(), nearbyParking.getNetexId());
+                logger.debug("Found nearby parking with name: {}, id: {}", nearbyParking.getName(), nearbyParking.getNetexId());
                 return nearbyParking;
             }
         }

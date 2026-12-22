@@ -18,11 +18,10 @@ package org.rutebanken.tiamat.versioning.save;
 import org.rutebanken.tiamat.model.ParkingEntrance;
 import org.rutebanken.tiamat.repository.ParkingEntranceRepository;
 import org.rutebanken.tiamat.service.metrics.MetricsService;
-import org.rutebanken.tiamat.versioning.AccessibilityAssessmentVersionResolver;
+import org.rutebanken.tiamat.versioning.SiteElementVersionResolver;
 import org.rutebanken.tiamat.versioning.VersionIncrementor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,17 +33,20 @@ public class ParkingEntranceVersionedSaverService {
 
     private static final Logger logger = LoggerFactory.getLogger(ParkingEntranceVersionedSaverService.class);
 
-    @Autowired
-    private ParkingEntranceRepository parkingEntranceRepository;
+    private final ParkingEntranceRepository parkingEntranceRepository;
 
-    @Autowired
-    private VersionIncrementor versionIncrementor;
+    private final VersionIncrementor versionIncrementor;
 
-    @Autowired
-    private AccessibilityAssessmentVersionResolver accessibilityAssessmentVersionResolver;
+    private final SiteElementVersionResolver siteElementVersionResolver;
 
-    @Autowired
-    private MetricsService metricsService;
+    private final MetricsService metricsService;
+
+    public ParkingEntranceVersionedSaverService(ParkingEntranceRepository parkingEntranceRepository, VersionIncrementor versionIncrementor, SiteElementVersionResolver siteElementVersionResolver, MetricsService metricsService) {
+        this.parkingEntranceRepository = parkingEntranceRepository;
+        this.versionIncrementor = versionIncrementor;
+        this.siteElementVersionResolver = siteElementVersionResolver;
+        this.metricsService = metricsService;
+    }
 
     public ParkingEntrance saveNewVersion(ParkingEntrance newVersion) {
 
@@ -67,7 +69,7 @@ public class ParkingEntranceVersionedSaverService {
 
         newVersion.setValidBetween(null);
         versionIncrementor.initiateOrIncrement(newVersion);
-        accessibilityAssessmentVersionResolver.resolveVersions(newVersion);
+        siteElementVersionResolver.resolveVersions(newVersion);
 
         result = parkingEntranceRepository.save(newVersion);
 

@@ -42,6 +42,8 @@ class ParkingNetexProfileConformityTest extends TiamatIntegrationTest {
     private static final String COMPLETE_FILE = "parkings_v1.2_profil_complet.xml";
     private static final String COMPLETE_PARKING_ID = "FR:69123:Parking:complet:LOC";
     private static final String LEVEL_PARKING_ID = "FR:69123:Parking:niveau1:LOC";
+    private static final String FRENCH_PROFILE_FILE = "parkings_profil_france_nantes.xml";
+    private static final String FRENCH_PROFILE_PARKING_ID = "FR:44109:Parking:0400001:LOC";
 
     @Autowired
     private JobRepository jobRepository;
@@ -685,6 +687,86 @@ class ParkingNetexProfileConformityTest extends TiamatIntegrationTest {
     }
 
     @Test
+    void importsFrenchProfileFileWithCommonFrameBeforeParkingFrame() throws IOException {
+        Job job = runNetexParkingImport(RESOURCES_DIR + FRENCH_PROFILE_FILE);
+
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FINISHED);
+        assertThat(job.getErrors()).isNullOrEmpty();
+        transactionTemplate.executeWithoutResult(status -> {
+            var parking = findImportedParking(FRENCH_PROFILE_PARKING_ID);
+            assertThat(parking.getName().getValue()).isEqualTo("P+R Beauséjour");
+            assertThat(parking.getTotalCapacity()).isEqualTo(BigInteger.valueOf(97));
+            assertThat(parking.getOwnerName()).isEqualTo("Nantes Métropole");
+            assertThat(parking.getOperator()).isEqualTo("SEMITAN");
+            assertThat(parking.getParkingVehicleTypes()).containsExactlyInAnyOrder(org.rutebanken.tiamat.model.ParkingVehicleEnumeration.CAR,
+                    org.rutebanken.tiamat.model.ParkingVehicleEnumeration.CYCLE, org.rutebanken.tiamat.model.ParkingVehicleEnumeration.PEDAL_CYCLE);
+            assertThat(parking.getParkingProperties().getFirst().getSpaces())
+                    .extracting(space -> space.getParkingUserType().value() + "/" + space.getParkingVehicleType().value() + "/" + space.getNumberOfSpaces())
+                    .containsExactlyInAnyOrder("allUsers/car/61", "impairedMobility/car/2", "allUsers/cycle/36");
+            assertThat(parking.getAvailabilityConditions()).hasSize(1).allSatisfy(condition -> {
+                assertThat(condition.isAvailable()).isTrue();
+                assertThat(condition.getImportedId()).isEqualTo("FR:44109:AvailabilityCondition:AC0400001:LOC");
+            });
+        });
+    }
+
+    @Test
+    void importsParkingsSharingTheSameAvailabilityCondition() throws IOException {
+        Job job = runNetexParkingImport(variant(FRENCH_PROFILE_FILE, xml -> {
+            String parking = xml.substring(xml.indexOf("<Parking id="), xml.indexOf("</Parking>") + "</Parking>".length());
+            return xml.replace(parking, parking + parking.replace("04000", "05000")
+                    .replace("AvailabilityCondition:AC0500001:LOC", "AvailabilityCondition:AC0400001:LOC")
+                    .replace("3586", "3587")
+                    .replace("47.23841351", "47.20841351"));
+        }));
+
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FINISHED);
+        assertThat(job.getErrors()).isNullOrEmpty();
+        transactionTemplate.executeWithoutResult(status -> {
+            assertThat(findImportedParking(FRENCH_PROFILE_PARKING_ID).getAvailabilityConditions()).hasSize(1);
+            assertThat(findImportedParking("FR:44109:Parking:0500001:LOC").getAvailabilityConditions()).hasSize(1);
+        });
+    }
+
+    @Test
+    void reimportsAndExportsFrenchProfileFile() throws Exception {
+        assertThat(runNetexParkingImport(RESOURCES_DIR + FRENCH_PROFILE_FILE).getStatus()).isEqualTo(JobStatus.FINISHED);
+        assertThat(runNetexParkingImport(RESOURCES_DIR + FRENCH_PROFILE_FILE).getStatus()).isEqualTo(JobStatus.FINISHED);
+
+        String export = new String(exportParkings(), StandardCharsets.UTF_8);
+
+        assertThat(export).contains("<ParkingUserType>impairedMobility</ParkingUserType>")
+                .contains("<ParkingVehicleType>cycle</ParkingVehicleType>")
+                .doesNotContain("version=\"-1\"");
+    }
+
+    @Test
+    void ignoresGeneralFrameWithoutMembers() throws IOException {
+        Job job = runNetexParkingImport(variant(FRENCH_PROFILE_FILE, xml -> xml.replaceFirst("<frames>",
+                "<frames><GeneralFrame id=\"FR:44109:GeneralFrame:vide:LOC\" version=\"1\"/>")));
+
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FINISHED);
+        assertThat(job.getErrors()).isNullOrEmpty();
+    }
+
+    @Test
+    void reportsNonNumericVersionOfComponents() throws IOException {
+        Job job = runNetexParkingImport(variant(FRENCH_PROFILE_FILE, xml -> xml
+                .replace("ParkingCapacity:PC0400001:LOC\" version=\"any\"", "ParkingCapacity:PC0400001:LOC\" version=\"1.0\"")
+                .replace("CycleStorageEquipment:EQ0400001:LOC\" version=\"any\"", "CycleStorageEquipment:EQ0400001:LOC\" version=\"1.0\"")
+                .replace("AccessibilityAssessment:0400001_ACC:LOC\" version=\"any\"", "AccessibilityAssessment:0400001_ACC:LOC\" version=\"1.0\"")));
+
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
+        assertThat(job.getErrors()).hasSize(3).allSatisfy(error -> {
+            assertThat(error.getCode()).isEqualTo(AnalyzeImportErrorType.INVALID_FORMAT_NUMBER);
+            assertThat(error.getParams()).containsEntry("errorValue", "1.0").containsKey("line");
+        });
+        assertThat(job.getErrors()).extracting(error -> error.getParams().get("entityId") + " " + error.getParams().get("field")).containsExactlyInAnyOrder(
+                "FR:44109:ParkingCapacity:PC0400001:LOC Version", "FR:44109:CycleStorageEquipment:EQ0400001:LOC Version",
+                FRENCH_PROFILE_PARKING_ID + " AccessibilityAssessment/Version");
+    }
+
+    @Test
     void acceptsIdentifiersOfTheFrenchProfile() throws IOException {
         Job job = runNetexParkingImport(variant(xml -> xml
                 .replace(COMPLETE_PARKING_ID, "FR:69123:Parking:complet:NM")
@@ -881,7 +963,11 @@ class ParkingNetexProfileConformityTest extends TiamatIntegrationTest {
     }
 
     private static String variant(java.util.function.UnaryOperator<String> change) throws IOException {
-        String xml = Files.readString(Path.of(RESOURCES_DIR + COMPLETE_FILE), StandardCharsets.UTF_8);
+        return variant(COMPLETE_FILE, change);
+    }
+
+    private static String variant(String fileName, java.util.function.UnaryOperator<String> change) throws IOException {
+        String xml = Files.readString(Path.of(RESOURCES_DIR + fileName), StandardCharsets.UTF_8);
         String changed = change.apply(xml);
         assertThat(changed).as("la variante doit modifier le fichier").isNotEqualTo(xml);
         Path file = Files.createTempFile("parkings_variante", ".xml");

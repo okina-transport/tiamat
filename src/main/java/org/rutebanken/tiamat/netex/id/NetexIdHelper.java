@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Component
@@ -37,6 +38,7 @@ public class NetexIdHelper {
     public static final String CITY_INSEE_CODE_RE = INSEE_CODE_RE + "(?:-\\d{1,2})?";
     public static final String PARKING_ID_RE = String.format("[A-Z]{2}:%s:Parking:[^:]+:[^:]+", CITY_INSEE_CODE_RE);
     public static final Pattern PARKING_ID_PATTERN = Pattern.compile(PARKING_ID_RE);
+    private static final Pattern FRENCH_PROFILE_ID_PATTERN = Pattern.compile(String.format("([A-Z]{2}:%s):[^:]+:[^:]+:[^:]+", CITY_INSEE_CODE_RE));
     public static final String PARKING_AREA_ID_RE = "[^:]+:ParkingArea:[^:]+:LOC";
     public static final Pattern PARKING_AREA_ID_PATTERN = Pattern.compile(PARKING_AREA_ID_RE);
 
@@ -165,6 +167,10 @@ public class NetexIdHelper {
             return netexId.split(":ParkingEntranceForVehicles:")[0];
         }else if (isNetexIdOfType(netexId, "PointOfInterest")){
             return netexId.split(":PointOfInterest:")[0];
+        }
+        Matcher frenchProfileId = FRENCH_PROFILE_ID_PATTERN.matcher(netexId);
+        if (frenchProfileId.matches()) {
+            return frenchProfileId.group(1);
         }
         if (StringUtils.countMatches(netexId, ":") != 2) {
             throw new IllegalArgumentException("Number of colons in ID is not two: " + netexId);

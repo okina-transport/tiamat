@@ -603,6 +603,29 @@ class GraphQLResourceParkingIntegrationTest extends AbstractGraphQLResourceInteg
     }
 
     @Test
+    void testReducedMobilityUpdateReplacesImpairedMobilitySpaces() {
+        ParkingCapacity allUsers = new ParkingCapacity();
+        allUsers.setParkingUserType(ParkingUserEnumeration.ALL_USERS);
+        allUsers.setNumberOfSpaces(BigInteger.valueOf(61));
+        ParkingCapacity impairedMobility = new ParkingCapacity();
+        impairedMobility.setParkingUserType(ParkingUserEnumeration.IMPAIRED_MOBILITY);
+        impairedMobility.setNumberOfSpaces(BigInteger.TWO);
+        ParkingProperties properties = new ParkingProperties();
+        properties.setSpaces(new ArrayList<>(List.of(allUsers, impairedMobility)));
+        Parking parking = new Parking();
+        parking.setCentroid(geometryFactory.createPoint(new Coordinate(10.533212, 59.678080)));
+        parking.setParkingProperties(new ArrayList<>(List.of(properties)));
+        parking = parkingVersionedSaverService.saveNewVersion(parking);
+
+        executeGraphqQLQueryOnly("mutation { parking: " + GraphQLNames.MUTATE_PARKING + " (Parking: [{id: \"" + parking.getNetexId() + "\" "
+                + "parkingProperties: [{spaces: [{parkingUserType: registeredDisabled, numberOfSpaces: 3}]}]}]) "
+                + "{ totalCapacity parkingProperties { spaces { parkingUserType numberOfSpaces } } } }")
+                .body("data.parking[0].totalCapacity", equalTo(61))
+                .body("data.parking[0].parkingProperties[0].spaces", hasSize(2))
+                .body("data.parking[0].parkingProperties[0].spaces.find { it.parkingUserType == 'impairedMobility' }.numberOfSpaces", equalTo(3));
+    }
+
+    @Test
     void testEquipmentUpdateKeepsEquipmentsAndFieldsNotSentByTheClient() {
         SanitaryEquipment sanitary = new SanitaryEquipment();
         sanitary.setGender(GenderLimitationEnumeration.BOTH);

@@ -2,8 +2,10 @@ package org.rutebanken.tiamat.netex;
 
 import jakarta.xml.bind.JAXBElement;
 import org.junit.jupiter.api.Test;
+import org.rutebanken.netex.model.GeneralFrame;
 import org.rutebanken.netex.model.ObjectFactory;
 import org.rutebanken.netex.model.ParkingBays_RelStructure;
+import org.rutebanken.netex.model.PublicationDeliveryStructure;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -14,6 +16,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class NetexUtilsTest {
 
     private static final ObjectFactory netexObjectFactory = new ObjectFactory();
+
+    @Test
+    public void singleGeneralFrameWithoutMembersHasNoMember() {
+        PublicationDeliveryStructure publicationDelivery = new PublicationDeliveryStructure()
+                .withDataObjects(new PublicationDeliveryStructure.DataObjects()
+                        .withCompositeFrameOrCommonFrame(netexObjectFactory.createGeneralFrame(new GeneralFrame().withId("PROV1:GeneralFrame:1").withVersion("1"))));
+
+        assertThat(NetexUtils.getMembersFromPublicationDelivery(publicationDelivery)).isEmpty();
+    }
 
     @Test
     public void getParkingAreaTotalCapacityReturnsNullWhenRestIsNull() {

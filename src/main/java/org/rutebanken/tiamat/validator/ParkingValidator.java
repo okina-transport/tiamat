@@ -105,6 +105,11 @@ public class ParkingValidator implements Validator {
         }
         List<JAXBElement<?>> equipments = p.getPlaceEquipments().getInstalledEquipmentRefOrInstalledEquipment();
         for (int i = 0; i < equipments.size(); i++) {
+            if (equipments.get(i).getValue() instanceof InstalledEquipment_VersionStructure equipment) {
+                errors.pushNestedPath("placeEquipments.installedEquipmentRefOrInstalledEquipment[" + i + "].value");
+                validateVersion(equipment, errors, false);
+                errors.popNestedPath();
+            }
             if (equipments.get(i).getValue() instanceof RefuellingEquipment refuellingEquipment && refuellingEquipment.getFuelType() == null) {
                 errors.rejectValue("placeEquipments.installedEquipmentRefOrInstalledEquipment[" + i + "].value.fuelType",
                         VALIDATION_FUEL_TYPE_REQUIRED, new Object[]{refuellingEquipment.getId()}, null);
@@ -117,6 +122,9 @@ public class ParkingValidator implements Validator {
         if (accessibilityAssessment == null) {
             return;
         }
+        errors.pushNestedPath("accessibilityAssessment");
+        validateVersion(accessibilityAssessment, errors, false);
+        errors.popNestedPath();
         Object[] args = {siteElement.getId()};
         rejectIfEmpty(errors, "accessibilityAssessment.mobilityImpairedAccess", VALIDATION_MOBILITY_IMPAIRED_ACCESS_REQUIRED, args, null);
         if (accessibilityAssessment.getLimitations() != null && accessibilityAssessment.getLimitations().getAccessibilityLimitation() != null) {
@@ -408,6 +416,7 @@ public class ParkingValidator implements Validator {
     }
 
     private void validateParkingCapacity(@NotNull ParkingCapacity_VersionedChildStructure parkingCapacity, @NotNull Errors errors) {
+        validateVersion(parkingCapacity, errors, false);
         if (parkingCapacity.getParkingVehicleType() == ParkingVehicleEnumeration.OTHER) {
             if (parkingCapacity.getTransportTypeRef() == null || parkingCapacity.getTransportTypeRef().getValue() ==
                     null || StringUtils.isBlank(parkingCapacity.getTransportTypeRef().getValue().getRef()))

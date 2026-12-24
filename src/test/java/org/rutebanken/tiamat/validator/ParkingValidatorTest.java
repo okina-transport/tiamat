@@ -2,6 +2,8 @@ package org.rutebanken.tiamat.validator;
 
 import org.junit.jupiter.api.Test;
 import org.rutebanken.netex.model.Parking;
+import org.rutebanken.netex.model.ParkingProperties;
+import org.rutebanken.netex.model.ParkingProperties_RelStructure;
 import org.rutebanken.tiamat.netex.NetexUtils;
 import org.rutebanken.tiamat.rest.netex.publicationdelivery.PublicationDeliveryUnmarshaller;
 import org.springframework.validation.BeanPropertyBindingResult;
@@ -30,6 +32,19 @@ public class ParkingValidatorTest {
     ParkingValidator tested = new ParkingValidator();
 
     public ParkingValidatorTest() throws IOException, SAXException {
+    }
+
+    @Test
+    public void givenTooManyParkingProperties_whenValidatingParking_thenErrorHoldsReceivedAndMaximumCounts() {
+        var parking = new Parking().withId(PARKING_ID).withParkingProperties(new ParkingProperties_RelStructure()
+                .withParkingProperties(new ParkingProperties().withId("1"), new ParkingProperties().withId("2")));
+        Errors errors = new BeanPropertyBindingResult(parking, "");
+
+        tested.validate(parking, errors);
+
+        var error = errors.getFieldErrors("parkingProperties").stream()
+                .filter(e -> VALIDATION_MAXIMUM_PARKING_PROPERTIES_EXCEEDED.equals(e.getCode())).findFirst().orElseThrow();
+        assertArrayEquals(new Object[]{PARKING_ID, 1, 2}, error.getArguments());
     }
 
     @Test

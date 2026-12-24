@@ -342,7 +342,7 @@ public class ParkingValidator implements Validator {
             return;
         }
         if (p.getParkingProperties().getParkingProperties().size() > MAXIMUM_PARKING_PROPERTIES) {
-            errors.rejectValue("parkingProperties", VALIDATION_MAXIMUM_PARKING_PROPERTIES_EXCEEDED, new Object[]{p.getId(), MAXIMUM_PARKING_PROPERTIES}, null);
+            errors.rejectValue("parkingProperties", VALIDATION_MAXIMUM_PARKING_PROPERTIES_EXCEEDED, new Object[]{p.getId(), MAXIMUM_PARKING_PROPERTIES, p.getParkingProperties().getParkingProperties().size()}, null);
         }
         errors.pushNestedPath("parkingProperties");
         for (int i = 0; i < p.getParkingProperties().getParkingProperties().size(); i++) {

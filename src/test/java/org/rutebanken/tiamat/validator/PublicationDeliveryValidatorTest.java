@@ -8,6 +8,14 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.rutebanken.netex.model.GeneralFrame;
+import org.rutebanken.netex.model.General_VersionFrameStructure;
+import org.rutebanken.netex.model.ObjectFactory;
+import org.rutebanken.netex.model.Parking;
+import org.rutebanken.netex.model.PublicationDeliveryStructure;
+import org.rutebanken.netex.model.TypeOfFrameRefStructure;
+import org.rutebanken.netex.model.ZoneRefStructure;
+import org.rutebanken.tiamat.general.ImportErrorLimit;
 import org.rutebanken.tiamat.netex.NetexConstants;
 import org.rutebanken.tiamat.rest.netex.publicationdelivery.PublicationDeliveryUnmarshaller;
 import org.springframework.validation.BeanPropertyBindingResult;
@@ -73,7 +81,7 @@ class PublicationDeliveryValidatorTest {
 
         var expectedErrors = errors.getFieldErrors().stream().filter(e -> Objects.equals(e.getCode(), VALIDATION_MAXIMUM_PARKING_DEPTH_EXCEEDED)).toList();
         assertEquals(1, expectedErrors.size(), "there should be one maximum parking depth validation error");
-        assertArrayEquals(new Object[]{"FR:75056:Parking:1:LOC", 3}, expectedErrors.get(0).getArguments(), "arguments should match");
+        assertArrayEquals(new Object[]{"FR:75056:Parking:1:LOC", 3, 4}, expectedErrors.get(0).getArguments(), "arguments should match");
     }
 
     @Test
@@ -168,7 +176,7 @@ class PublicationDeliveryValidatorTest {
         // Assert
         var expectedErrors = errors.getFieldErrors().stream().filter(e -> Objects.equals(e.getCode(), VALIDATION_TOF_REQUIRED)).toList();
         assertEquals(1, expectedErrors.size(), "there should be one type of frame required validation error");
-        assertArrayEquals(new Object[]{"MOBI-ITI:GeneralFrame:NETEX_PARKING_20240403T130854Z:LOC"}, expectedErrors.get(0).getArguments(), "arguments should match");
+        assertArrayEquals(new Object[]{"MOBI-ITI:GeneralFrame:NETEX_PARKING_20240403T130854Z:LOC", NetexConstants.NETEX_PARKING_TOF_ID}, expectedErrors.get(0).getArguments(), "arguments should match");
     }
 
     @Test
@@ -184,10 +192,10 @@ class PublicationDeliveryValidatorTest {
         // Assert
         List<FieldErrorRecordTest> expectedFieldErrors = List.of(
                 new FieldErrorRecordTest("dataObjects.compositeFrameOrCommonFrame[0].value.typeOfFrameRef.ref", VALIDATION_TOF_REF_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_ID, "MOBI-ITI:GeneralFrame:NETEX_PARKING_20240403T130854Z:LOC", "FR:TypeOfFrame:1"}),
-                new FieldErrorRecordTest("dataObjects.compositeFrameOrCommonFrame[0].value.members.generalFrameMemberOrDataManagedObjectOrEntity_Entity[1].value.id", VALIDATION_TOF_ID_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_ID, "FR:TypeOfFrame:1"}),
-                new FieldErrorRecordTest("dataObjects.compositeFrameOrCommonFrame[0].value.members.generalFrameMemberOrDataManagedObjectOrEntity_Entity[1].value.version", VALIDATION_TOF_VERSION_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_VERSION, "FR:TypeOfFrame:1"}),
-                new FieldErrorRecordTest("dataObjects.compositeFrameOrCommonFrame[0].value.members.generalFrameMemberOrDataManagedObjectOrEntity_Entity[1].value.name.value", VALIDATION_TOF_NAME_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_NAME, "FR:TypeOfFrame:1"}),
-                new FieldErrorRecordTest("dataObjects.compositeFrameOrCommonFrame[0].value.members.generalFrameMemberOrDataManagedObjectOrEntity_Entity[1].value.description.value", VALIDATION_TOF_DESCRIPTION_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_DESCRIPTION, "FR:TypeOfFrame:1"})
+                new FieldErrorRecordTest("dataObjects.compositeFrameOrCommonFrame[0].value.members.generalFrameMemberOrDataManagedObjectOrEntity_Entity[1].value.id", VALIDATION_TOF_ID_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_ID, "FR:TypeOfFrame:1", "FR:TypeOfFrame:1", "MOBI-ITI:GeneralFrame:NETEX_PARKING_20240403T130854Z:LOC"}),
+                new FieldErrorRecordTest("dataObjects.compositeFrameOrCommonFrame[0].value.members.generalFrameMemberOrDataManagedObjectOrEntity_Entity[1].value.version", VALIDATION_TOF_VERSION_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_VERSION, "FR:TypeOfFrame:1", "INVALID VERSION", "MOBI-ITI:GeneralFrame:NETEX_PARKING_20240403T130854Z:LOC"}),
+                new FieldErrorRecordTest("dataObjects.compositeFrameOrCommonFrame[0].value.members.generalFrameMemberOrDataManagedObjectOrEntity_Entity[1].value.name.value", VALIDATION_TOF_NAME_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_NAME, "FR:TypeOfFrame:1", "INVALID VALUE", "MOBI-ITI:GeneralFrame:NETEX_PARKING_20240403T130854Z:LOC"}),
+                new FieldErrorRecordTest("dataObjects.compositeFrameOrCommonFrame[0].value.members.generalFrameMemberOrDataManagedObjectOrEntity_Entity[1].value.description.value", VALIDATION_TOF_DESCRIPTION_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_DESCRIPTION, "FR:TypeOfFrame:1", "INVALID DESCRIPTION", "MOBI-ITI:GeneralFrame:NETEX_PARKING_20240403T130854Z:LOC"})
         );
         for (FieldErrorRecordTest expectedError : expectedFieldErrors) {
             FieldError fe = errors.getFieldError(expectedError.field);
@@ -287,7 +295,48 @@ class PublicationDeliveryValidatorTest {
         // Assert
         var expectedErrors = errors.getFieldErrors().stream().filter(e -> Objects.equals(e.getCode(), VALIDATION_MAXIMUM_PARKING_DEPTH_EXCEEDED)).toList();
         assertEquals(1, expectedErrors.size(), "there should be one maximum parking depth validation error");
-        assertArrayEquals(new Object[]{"FR:75056:Parking:1:LOC", 3}, expectedErrors.get(0).getArguments(), "arguments should match");
+        assertArrayEquals(new Object[]{"FR:75056:Parking:1:LOC", 3, 4}, expectedErrors.get(0).getArguments(), "arguments should match");
+    }
+
+    @Test
+    void givenParentWithSeveralChildren_whenValidatingPublicationDelivery_thenDoesNotCountSiblingsAsLevels() {
+        var factory = new ObjectFactory();
+        var members = new General_VersionFrameStructure.Members()
+                .withGeneralFrameMemberOrDataManagedObjectOrEntity_Entity(factory.createParking(new Parking().withId("parent")));
+        for (String childId : List.of("child1", "child2", "child3")) {
+            members.withGeneralFrameMemberOrDataManagedObjectOrEntity_Entity(factory.createParking(new Parking().withId(childId)
+                    .withParentZoneRef(new ZoneRefStructure().withRef("parent"))));
+        }
+        var pd = new PublicationDeliveryStructure().withDataObjects(new PublicationDeliveryStructure.DataObjects()
+                .withCompositeFrameOrCommonFrame(factory.createGeneralFrame(new GeneralFrame().withId("frame").withMembers(members))));
+        Errors errors = new BeanPropertyBindingResult(pd, "");
+
+        tested.validate(pd, errors);
+
+        assertTrue(errors.getAllErrors().stream().noneMatch(e -> Objects.equals(e.getCode(), VALIDATION_MAXIMUM_PARKING_DEPTH_EXCEEDED)));
+    }
+
+    @Test
+    void givenTooManyParkingDepthErrors_whenValidatingPublicationDelivery_thenStopsWhenErrorLimitIsExceeded() {
+        var factory = new ObjectFactory();
+        var members = new General_VersionFrameStructure.Members();
+        for (int i = 0; i < ImportErrorLimit.MAX_ERRORS + 10; i++) {
+            for (int level = 1; level <= 4; level++) {
+                var parking = new Parking().withId(i + "-" + level);
+                if (level > 1) {
+                    parking.withParentZoneRef(new ZoneRefStructure().withRef(i + "-" + (level - 1)));
+                }
+                members.withGeneralFrameMemberOrDataManagedObjectOrEntity_Entity(factory.createParking(parking));
+            }
+        }
+        var pd = new PublicationDeliveryStructure().withDataObjects(new PublicationDeliveryStructure.DataObjects()
+                .withCompositeFrameOrCommonFrame(factory.createGeneralFrame(new GeneralFrame().withId("frame")
+                        .withTypeOfFrameRef(new TypeOfFrameRefStructure().withRef(NetexConstants.NETEX_PARKING_TOF_ID)).withMembers(members))));
+        Errors errors = new BeanPropertyBindingResult(pd, "");
+
+        tested.validate(pd, errors);
+
+        assertEquals(ImportErrorLimit.MAX_ERRORS + 1, errors.getErrorCount());
     }
 
     record FieldErrorRecordTest(String field, String code, Object[] args) {

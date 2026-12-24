@@ -109,6 +109,58 @@ class NetexValidationErrorClassifierTest {
     }
 
     @Test
+    void detailsTypeOfFrameAndParkingLimitErrors() {
+        String xml = """
+                <GeneralFrame id="FRAME" version="1">
+                    <members>
+                        <TypeOfFrame id="TOF" version="1"/>
+                        <Parking id="PARKING" version="1"/>
+                    </members>
+                </GeneralFrame>
+                """;
+        Errors errors = new BeanPropertyBindingResult(new GeneralFrame(), "generalFrame");
+        errors.reject(VALIDATION_TOF_REQUIRED, new Object[]{"FRAME", "expected"}, null);
+        errors.reject(VALIDATION_TOF_REF_INVALID, new Object[]{"expected", "FRAME", "received"}, null);
+        errors.reject(VALIDATION_TOF_ID_INVALID, new Object[]{"expected", "TOF", "TOF", "FRAME"}, null);
+        errors.reject(VALIDATION_TOF_VERSION_INVALID, new Object[]{"expected", "TOF", "received", "FRAME"}, null);
+        errors.reject(VALIDATION_TOF_NAME_INVALID, new Object[]{"expected", "TOF", null, "FRAME"}, null);
+        errors.reject(VALIDATION_TOF_DESCRIPTION_INVALID, new Object[]{"expected", null, "received", "FRAME"}, null);
+        errors.reject(VALIDATION_MAXIMUM_PARKING_DEPTH_EXCEEDED, new Object[]{"PARKING", 3, 4}, null);
+        errors.reject(VALIDATION_MAXIMUM_PARKING_PROPERTIES_EXCEEDED, new Object[]{"PARKING", 1, 2}, null);
+        BindException bindException = new BindException((BeanPropertyBindingResult) errors);
+
+        assertThat(NetexValidationErrorClassifier.toJobErrors(bindException, new NetexLineLocator(xml))).containsExactly(
+                typeOfFrameError("TypeOfFrameRef", "", "1"),
+                typeOfFrameError("TypeOfFrameRef", "received", "1"),
+                typeOfFrameError("TypeOfFrame/id", "TOF", "3"),
+                typeOfFrameError("TypeOfFrame/version", "received", "3"),
+                typeOfFrameError("TypeOfFrame/Name", "", "3"),
+                typeOfFrameError("TypeOfFrame/Description", "received", "1"),
+                parkingLimitError("ParentZoneRef", "4", "3"),
+                parkingLimitError("ParkingProperties", "2", "1"));
+    }
+
+    private static JobError typeOfFrameError(String field, String errorValue, String line) {
+        return JobError.error(AnalyzeImportErrorType.TEMPLATE)
+                .withParam("field", field)
+                .withParam("entity", "GeneralFrame")
+                .withParam("entityId", "FRAME")
+                .withParam("errorValue", errorValue)
+                .withParam("expectedValue", "expected")
+                .withParam("line", line);
+    }
+
+    private static JobError parkingLimitError(String field, String errorValue, String maxValue) {
+        return JobError.error(AnalyzeImportErrorType.TEMPLATE)
+                .withParam("field", field)
+                .withParam("entity", "Parking")
+                .withParam("entityId", "PARKING")
+                .withParam("errorValue", errorValue)
+                .withParam("maxValue", maxValue)
+                .withParam("line", "4");
+    }
+
+    @Test
     void reportsMissingDataWithoutFieldWhenErrorIsGlobal() {
         BindException bindException = bindExceptionWithCodes(VALIDATION_PARKING_NAME_REQUIRED);
 

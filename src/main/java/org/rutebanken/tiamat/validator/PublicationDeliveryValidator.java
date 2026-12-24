@@ -111,7 +111,7 @@ public class PublicationDeliveryValidator implements Validator {
                 rejectIfEmptyOrWhitespace(errors, "siteRef.ref", VALIDATION_SITE_REF_REQUIRED,
                         new Object[]{siteComponent.getSiteRef()});
             } else if (entity.getValue() instanceof TypeOfFrame tof) {
-                validateTypeOfFrame(tof, errors);
+                validateTypeOfFrame(tof, generalFrame.getId(), errors);
             }
             errors.popNestedPath();
             if (ImportErrorLimit.isExceeded(errors.getErrorCount())) {
@@ -155,8 +155,13 @@ public class PublicationDeliveryValidator implements Validator {
         }
         for (String parkingTopLevelId : parkingTopLevelIds) {
             // initial depth is 1
-            if (getParkingDepth(parkingTopLevelId, parentToChildrenParking, 1) > MAXIMUM_PARKING_DEPTH) {
-                errors.rejectValue("", VALIDATION_MAXIMUM_PARKING_DEPTH_EXCEEDED, new Object[]{parkingTopLevelId, MAXIMUM_PARKING_DEPTH}, null);
+            int parkingDepth = getParkingDepth(parkingTopLevelId, parentToChildrenParking, 1);
+            if (parkingDepth > MAXIMUM_PARKING_DEPTH) {
+                errors.rejectValue("", VALIDATION_MAXIMUM_PARKING_DEPTH_EXCEEDED, new Object[]{parkingTopLevelId, MAXIMUM_PARKING_DEPTH, parkingDepth}, null);
+                if (ImportErrorLimit.isExceeded(errors.getErrorCount())) {
+                    // too many errors: the other parkings are not checked
+                    break;
+                }
             }
         }
     }
@@ -185,17 +190,18 @@ public class PublicationDeliveryValidator implements Validator {
      * @param parkingId               id of parking
      * @param parentToChildrenParking parent to children parking relationship (one parking may have 0 to N children)
      * @param depth                   depth of current parking
-     * @return current parking depth
+     * @return depth of the deepest parking below the current one
      */
     private int getParkingDepth(String parkingId, Map<String, List<String>> parentToChildrenParking, int depth) {
         if (CollectionUtils.isEmpty(parentToChildrenParking.get(parkingId))) {
             // lower level parking reached
             return depth;
         }
+        int maxDepth = depth;
         for (var childParkingId : parentToChildrenParking.get(parkingId)) {
-            depth = Math.max(depth, getParkingDepth(childParkingId, parentToChildrenParking, depth + 1));
+            maxDepth = Math.max(maxDepth, getParkingDepth(childParkingId, parentToChildrenParking, depth + 1));
         }
-        return depth;
+        return maxDepth;
     }
 
     private void validateTypeOfFrameRef(@NotNull GeneralFrame generalFrame, @NotNull Errors errors) {
@@ -207,23 +213,25 @@ public class PublicationDeliveryValidator implements Validator {
             return;
         }
         if (generalFrame.getMembers().getGeneralFrameMemberOrDataManagedObjectOrEntity_Entity().stream().noneMatch(e -> e.getValue() instanceof TypeOfFrame)) {
-            errors.rejectValue("typeOfFrameRef", VALIDATION_TOF_REQUIRED, new Object[]{generalFrame.getId()}, null);
+            errors.rejectValue("typeOfFrameRef", VALIDATION_TOF_REQUIRED, new Object[]{generalFrame.getId(), NetexConstants.NETEX_PARKING_TOF_ID}, null);
         }
     }
 
-    private void validateTypeOfFrame(@NotNull TypeOfFrame tof, @NotNull Errors errors) {
+    private void validateTypeOfFrame(@NotNull TypeOfFrame tof, String generalFrameId, @NotNull Errors errors) {
+        String name = tof.getName() != null ? tof.getName().getValue() : null;
+        String description = tof.getDescription() != null ? tof.getDescription().getValue() : null;
         if (!StringUtils.equals(NetexConstants.NETEX_PARKING_TOF_ID, tof.getId())) {
-            errors.rejectValue("id", VALIDATION_TOF_ID_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_ID, tof.getId()}, null);
+            errors.rejectValue("id", VALIDATION_TOF_ID_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_ID, tof.getId(), tof.getId(), generalFrameId}, null);
         }
         if (!StringUtils.equals(NetexConstants.NETEX_PARKING_TOF_VERSION, tof.getVersion())) {
-            errors.rejectValue("version", VALIDATION_TOF_VERSION_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_VERSION, tof.getId()}, null);
+            errors.rejectValue("version", VALIDATION_TOF_VERSION_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_VERSION, tof.getId(), tof.getVersion(), generalFrameId}, null);
         }
-        if (tof.getName() == null || !StringUtils.equals(NetexConstants.NETEX_PARKING_TOF_NAME, tof.getName().getValue())) {
-            errors.rejectValue("name.value", VALIDATION_TOF_NAME_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_NAME, tof.getId()}, null);
+        if (!StringUtils.equals(NetexConstants.NETEX_PARKING_TOF_NAME, name)) {
+            errors.rejectValue("name.value", VALIDATION_TOF_NAME_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_NAME, tof.getId(), name, generalFrameId}, null);
         }
-        if (tof.getDescription() == null || !StringUtils.equalsAny(tof.getDescription().getValue(),
+        if (!StringUtils.equalsAny(description,
                 NetexConstants.NETEX_PARKING_TOF_DESCRIPTION, NetexConstants.NETEX_PARKING_TOF_LEGACY_DESCRIPTION)) {
-            errors.rejectValue("description.value", VALIDATION_TOF_DESCRIPTION_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_DESCRIPTION, tof.getId()}, null);
+            errors.rejectValue("description.value", VALIDATION_TOF_DESCRIPTION_INVALID, new Object[]{NetexConstants.NETEX_PARKING_TOF_DESCRIPTION, tof.getId(), description, generalFrameId}, null);
         }
     }
 

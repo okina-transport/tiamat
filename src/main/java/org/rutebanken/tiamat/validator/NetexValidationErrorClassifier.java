@@ -46,6 +46,7 @@ public class NetexValidationErrorClassifier {
     /**
      * Invalid id format and missing data errors are reported one by one with their details: field, type and id
      * of the entity holding the field, line of this entity in the file and, for invalid ids, the invalid value.
+     * TypeOfFrame and parking limit errors are reported with the received value and the expected or maximum value.
      * The other errors are only reported once, without params.
      *
      * @param bindException validation errors of the imported publication delivery
@@ -60,7 +61,7 @@ public class NetexValidationErrorClassifier {
                     || type == AnalyzeImportErrorType.INVALID_FORMAT_NUMBER) {
                 jobErrors.add(toDetailedJobError(type, bindException, error, lineLocator));
             } else {
-                jobErrors.add(JobError.error(type));
+                jobErrors.add(toTemplateJobError(error, lineLocator));
             }
         }
         return new ArrayList<>(jobErrors);
@@ -77,6 +78,65 @@ public class NetexValidationErrorClassifier {
             return AnalyzeImportErrorType.INVALID_FORMAT_NUMBER;
         }
         return AnalyzeImportErrorType.MISSING_DATA;
+    }
+
+    private static JobError toTemplateJobError(ObjectError error, NetexLineLocator lineLocator) {
+        return switch (error.getCode()) {
+            case VALIDATION_TOF_REQUIRED ->
+                    typeOfFrameJobError("TypeOfFrameRef", argument(error, 0), "", argument(error, 1), null, lineLocator);
+            case VALIDATION_TOF_REF_INVALID ->
+                    typeOfFrameJobError("TypeOfFrameRef", argument(error, 1), argument(error, 2), argument(error, 0), null, lineLocator);
+            case VALIDATION_TOF_ID_INVALID -> typeOfFrameFieldJobError("id", error, lineLocator);
+            case VALIDATION_TOF_VERSION_INVALID -> typeOfFrameFieldJobError("version", error, lineLocator);
+            case VALIDATION_TOF_NAME_INVALID -> typeOfFrameFieldJobError("Name", error, lineLocator);
+            case VALIDATION_TOF_DESCRIPTION_INVALID -> typeOfFrameFieldJobError("Description", error, lineLocator);
+            case VALIDATION_MAXIMUM_PARKING_DEPTH_EXCEEDED -> parkingLimitJobError("ParentZoneRef", error, lineLocator);
+            case VALIDATION_MAXIMUM_PARKING_PROPERTIES_EXCEEDED -> parkingLimitJobError("ParkingProperties", error, lineLocator);
+            default -> JobError.error(AnalyzeImportErrorType.TEMPLATE);
+        };
+    }
+
+    private static JobError typeOfFrameFieldJobError(String field, ObjectError error, NetexLineLocator lineLocator) {
+        return typeOfFrameJobError("TypeOfFrame/" + field, argument(error, 3), argument(error, 2), argument(error, 0),
+                argument(error, 1), lineLocator);
+    }
+
+    private static JobError typeOfFrameJobError(String field, String generalFrameId, String errorValue, String expectedValue,
+                                                String typeOfFrameId, NetexLineLocator lineLocator) {
+        JobError jobError = JobError.error(AnalyzeImportErrorType.TEMPLATE)
+                .withParam("field", field)
+                .withParam("entity", "GeneralFrame")
+                .withParam("entityId", generalFrameId)
+                .withParam("errorValue", errorValue)
+                .withParam("expectedValue", expectedValue);
+        return withLine(jobError, lineLocator, typeOfFrameId, generalFrameId);
+    }
+
+    private static JobError parkingLimitJobError(String field, ObjectError error, NetexLineLocator lineLocator) {
+        String parkingId = argument(error, 0);
+        JobError jobError = JobError.error(AnalyzeImportErrorType.TEMPLATE)
+                .withParam("field", field)
+                .withParam("entity", "Parking")
+                .withParam("entityId", parkingId)
+                .withParam("errorValue", argument(error, 2))
+                .withParam("maxValue", argument(error, 1));
+        return withLine(jobError, lineLocator, parkingId);
+    }
+
+    /**
+     * Adds the line of the first of the ids which is found in the file
+     */
+    private static JobError withLine(JobError jobError, NetexLineLocator lineLocator, String... ids) {
+        if (lineLocator == null) {
+            return jobError;
+        }
+        for (String id : ids) {
+            Integer line = lineLocator.findIdLine(id);
+            if (line != null) {
+                return jobError.withParam("line", String.valueOf(line));
+            }
+        }
+        return jobError;
     }
 
     private static JobError toDetailedJobError(AnalyzeImportErrorType type, BindException bindException, ObjectError error, NetexLineLocator lineLocator) {

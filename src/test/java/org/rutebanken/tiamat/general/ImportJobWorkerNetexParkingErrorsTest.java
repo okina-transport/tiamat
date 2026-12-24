@@ -252,7 +252,26 @@ class ImportJobWorkerNetexParkingErrorsTest extends TiamatIntegrationTest {
         Job job = runNetexParkingImport("parkings_v1.2_valid_parking_tof_invalid.xml");
 
         assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
-        assertThat(job.getErrors()).extracting(JobError::getCode).containsExactly(AnalyzeImportErrorType.TEMPLATE);
+        assertThat(job.getErrors()).containsExactly(
+                invalidTypeOfFrame("TypeOfFrame/id", "FR:TypeOfFrame:WRONG", "9"));
+    }
+
+    @Test
+    void detailsInvalidTypeOfFrameRef() throws IOException {
+        Job job = runNetexParkingImport("../parkings_v1.2_tof_ref_invalid.xml");
+
+        assertThat(job.getStatus()).isEqualTo(JobStatus.FAILED);
+        assertThat(job.getErrors()).contains(invalidTypeOfFrame("TypeOfFrameRef", "FR:TypeOfFrame:NM_AO:LOC", "7"));
+    }
+
+    private static JobError invalidTypeOfFrame(String field, String errorValue, String line) {
+        return JobError.error(AnalyzeImportErrorType.TEMPLATE)
+                .withParam("field", field)
+                .withParam("entity", "GeneralFrame")
+                .withParam("entityId", "MOBI-ITI:GeneralFrame:NETEX_PARKING_20240403T130854Z:LOC")
+                .withParam("errorValue", errorValue)
+                .withParam("expectedValue", "FR:TypeOfFrame:NETEX_PARKING")
+                .withParam("line", line);
     }
 
     @Test

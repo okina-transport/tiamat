@@ -53,16 +53,17 @@ public class GbfsFieldErrorException extends AnalyzeImportException {
     }
 
     /**
-     * @return a MISSING_REQUIRED_FIELD, INVALID_FORMAT_NUMBER, INVALID_FORMAT_COORDINATE or, for an invalid value of an
-     * optional field, MISSING_OPTIONAL_FIELD job error giving the file, the object holding the field (entity and
-     * entityId, or its position when it has no id), the field and, for a number, the expected type, or for an invalid
-     * optional value, the value
+     * @return a MISSING_REQUIRED_FIELD JobError, INVALID_FORMAT_NUMBER JobError, INVALID_FORMAT_COORDINATE JobError
+     * or for an invalid value of an optional field, if the value is missing a MISSING_OPTIONAL_FIELD JobError else a
+     * INVALID_OPTIONAL_FIELD JobError, giving: the file, the object holding the field (entity and entityId, or its
+     * position when it has no id), the field and, for a number, the expected type, or for an invalid optional value,
+     * the value
      */
     public static JobError toJobError(GbfsFieldError fieldError, JobErrorSeverity severity) {
         AnalyzeImportErrorType code = switch (fieldError.kind()) {
             case MISSING -> AnalyzeImportErrorType.MISSING_REQUIRED_FIELD;
             case INVALID_NUMBER, INVALID_INTEGER -> AnalyzeImportErrorType.INVALID_FORMAT_NUMBER;
-            case INVALID -> AnalyzeImportErrorType.MISSING_OPTIONAL_FIELD;
+            case INVALID -> AnalyzeImportErrorType.INVALID_OPTIONAL_FIELD;
             case INVALID_COORDINATES -> AnalyzeImportErrorType.INVALID_FORMAT_COORDINATE;
         };
         JobError jobError = new JobError(code, severity).withParam("file", fieldError.file());
@@ -79,7 +80,6 @@ public class GbfsFieldErrorException extends AnalyzeImportException {
         }
         jobError.withParam("field", fieldError.field());
         if (fieldError.kind() == GbfsFieldError.Kind.INVALID) {
-            // the invalid value is ignored, as if the optional field was missing
             return fieldError.value() != null ? jobError.withParam("value", fieldError.value()) : jobError;
         }
         if (fieldError.kind() != GbfsFieldError.Kind.MISSING) {

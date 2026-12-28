@@ -545,14 +545,14 @@ class ImportJobWorkerGbfsParkingErrorsTest extends TiamatIntegrationTest {
 
         assertThat(job.getStatus()).isEqualTo(JobStatus.FINISHED);
         assertThat(job.getErrors()).containsExactlyInAnyOrder(
-                JobError.warning(AnalyzeImportErrorType.MISSING_OPTIONAL_FIELD)
+                JobError.warning(AnalyzeImportErrorType.INVALID_OPTIONAL_FIELD)
                         .withParam("file", "system_information.json")
                         .withParam("field", "email")
                         .withParam("value", "not an email"),
                 JobError.warning(AnalyzeImportErrorType.MISSING_REQUIRED_FIELD)
                         .withParam("file", "system_information.json")
                         .withParam("field", "rental_apps"),
-                JobError.warning(AnalyzeImportErrorType.MISSING_OPTIONAL_FIELD)
+                JobError.warning(AnalyzeImportErrorType.INVALID_OPTIONAL_FIELD)
                         .withParam("file", "station_information.json")
                         .withParam("entity", "station")
                         .withParam("entityId", "OPT_ST1")
